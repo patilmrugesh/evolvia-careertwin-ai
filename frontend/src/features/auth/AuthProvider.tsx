@@ -3,37 +3,68 @@ import { AuthContext } from '@/features/auth/useAuth'
 import {
   fetchProfile,
   loginUser,
+  logoutUser,
+  refreshAccessToken,
   setAccessToken,
   setUnauthorizedHandler,
 } from '@/services/api'
 import { ApiError, type ProfileResponse } from '@/types/api'
 
 /**
- * Provides in-memory authentication state for the application.
+ * Provides in-memory authentication state backed by HttpOnly refresh token cookies.
  *
  * Security notes:
- * - Access tokens are never persisted to localStorage or sessionStorage.
- * - Refreshing the browser clears the in-memory token and requires signing
- *   in again (V1 design decision in docs/ARCHITECTURE.md).
- * - Logout clears client-side token state; the short-lived JWT remains
- *   cryptographically valid until its 30-minute expiry.
+ * - Short-lived JWT access tokens live strictly in module memory (never localStorage/sessionStorage).
+ * - Long-lived refresh tokens live in HttpOnly cookies with server-side rotation & reuse detection.
+ * - Full page reloads restore the session via POST /api/v1/auth/refresh.
+ * - Cross-tab logout synchronization uses BroadcastChannel('evolvia-auth').
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null)
   const [email, setEmail] = useState<string | null>(null)
   const [profile, setProfile] = useState<ProfileResponse | null>(null)
+  const [isRestoring, setIsRestoring] = useState<boolean>(true)
 
-  const logout = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     setAccessToken(null)
     setToken(null)
     setEmail(null)
     setProfile(null)
   }, [])
 
+  const logout = useCallback(() => {
+    clearLocalSession()
+    logoutUser().catch(() => {
+      // Best-effort server revocation; local state is already cleared.
+    })
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('evolvia-auth')
+      ch.postMessage({ type: 'LOGOUT' })
+      ch.close()
+    }
+  }, [clearLocalSession])
+
   useEffect(() => {
-    setUnauthorizedHandler(logout)
+    setUnauthorizedHandler(clearLocalSession)
     return () => setUnauthorizedHandler(null)
-  }, [logout])
+  }, [clearLocalSession])
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel('evolvia-auth')
+    channel.onmessage = (event) => {
+      if (event.data?.type === 'LOGOUT') {
+        clearLocalSession()
+      } else if (event.data?.type === 'SESSION_REFRESHED' && event.data?.accessToken) {
+        setAccessToken(event.data.accessToken)
+        setToken(event.data.accessToken)
+        if (event.data.email) {
+          setEmail(event.data.email)
+        }
+      }
+    }
+    return () => channel.close()
+  }, [clearLocalSession])
 
   const refreshProfile = useCallback(async (): Promise<ProfileResponse | null> => {
     try {
@@ -49,12 +80,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    refreshAccessToken()
+      .then(async (session) => {
+        if (!active || !session) return
+        setToken(session.accessToken)
+        setEmail(session.email ?? null)
+        try {
+          await refreshProfile()
+        } catch {
+          // Profile load errors are surfaced on the page itself
+        }
+      })
+      .finally(() => {
+        if (active) setIsRestoring(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [refreshProfile])
+
   const login = useCallback(
     async (userEmail: string, password: string): Promise<{ hasProfile: boolean }> => {
       const res = await loginUser({ email: userEmail, password })
       setAccessToken(res.accessToken)
       setToken(res.accessToken)
-      setEmail(userEmail.trim().toLowerCase())
+      setEmail(res.email ?? userEmail.trim().toLowerCase())
 
       const loaded = await refreshProfile()
       return { hasProfile: loaded !== null }
@@ -66,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         isAuthenticated: token !== null,
+        isRestoring,
         email,
         profile,
         login,
@@ -78,4 +131,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   )
 }
-

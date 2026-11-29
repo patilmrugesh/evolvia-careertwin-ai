@@ -30,6 +30,7 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
 let accessToken: string | null = null
 let unauthorizedHandler: (() => void) | null = null
+let refreshInFlight: Promise<LoginResponse | null> | null = null
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
@@ -43,10 +44,66 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+async function executeRefreshRequest(): Promise<LoginResponse | null> {
+  try {
+    const response = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    })
+    if (!response.ok) {
+      accessToken = null
+      return null
+    }
+    const data = (await response.json()) as LoginResponse
+    accessToken = data.accessToken
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('evolvia-auth')
+      ch.postMessage({ type: 'SESSION_REFRESHED', accessToken: data.accessToken, email: data.email ?? null })
+      ch.close()
+    }
+    return data
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Single-flight + cross-tab coordinated refresh token exchange using the HttpOnly refresh cookie.
+ * Uses Web Locks API (when available) so simultaneous multi-tab reloads do not race on rotation.
+ */
+export async function refreshAccessToken(): Promise<LoginResponse | null> {
+  if (refreshInFlight) {
+    return refreshInFlight
+  }
+
+  refreshInFlight = (async () => {
+    if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks) {
+      return navigator.locks.request('evolvia-refresh-lock', async () => {
+        // If another tab just refreshed and updated our in-memory token via BroadcastChannel, reuse it.
+        if (accessToken) {
+          return { accessToken, tokenType: 'Bearer', expiresIn: 900 }
+        }
+        return executeRefreshRequest()
+      })
+    }
+    return executeRefreshRequest()
+  })().finally(() => {
+    refreshInFlight = null
+  })
+
+  return refreshInFlight
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  requiresAuth = false
+  requiresAuth = false,
+  isRetry = false
 ): Promise<T> {
   const url = `${BASE_URL}${path}`
 
@@ -58,12 +115,43 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
 
-  const response = await fetch(url, { ...options, headers })
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 30000)
 
-  if (!response.ok) {
-    if (response.status === 401 && requiresAuth && unauthorizedHandler) {
+  let response: Response
+  try {
+    response = await fetch(url, { ...options, headers, signal: options.signal ?? controller.signal })
+  } catch (err) {
+    clearTimeout(timeoutId)
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError({
+        status: 504,
+        code: 'REQUEST_TIMEOUT',
+        message: 'The server is waking up or taking longer than expected. Please try again in a few seconds.',
+      })
+    }
+    throw new ApiError({
+      status: 503,
+      code: 'NETWORK_UNAVAILABLE',
+      message: 'Unable to reach the Evolvia backend. Please check your connection or retry shortly.',
+    })
+  } finally {
+    clearTimeout(timeoutId)
+  }
+
+  if (response.status === 401 && requiresAuth && !isRetry) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) {
+      return request<T>(path, options, requiresAuth, true)
+    }
+    if (unauthorizedHandler) {
       unauthorizedHandler()
     }
+  } else if (response.status === 401 && requiresAuth && unauthorizedHandler) {
+    unauthorizedHandler()
+  }
+
+  if (!response.ok) {
 
     let errorBody: ApiErrorResponse
     try {
@@ -104,7 +192,18 @@ export async function registerUser(payload: RegisterRequest): Promise<RegisterRe
 export async function loginUser(payload: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>('/api/v1/auth/login', {
     method: 'POST',
+    credentials: 'include',
     body: JSON.stringify(payload),
+  })
+}
+
+export async function logoutUser(): Promise<void> {
+  await fetch(`${BASE_URL}/api/v1/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+    },
   })
 }
 

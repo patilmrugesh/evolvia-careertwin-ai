@@ -35,6 +35,11 @@ public class ProfileService {
         return toResponse(profile);
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<ProfileResponse> findMyProfileOptional(UUID userId) {
+        return profileRepository.findByUserId(userId).map(this::toResponse);
+    }
+
     @Transactional
     public ProfileResponse upsertMyProfile(UUID userId, ProfileRequest request) {
         List<String> normalizedInterests = normalizeTags(request.interests());

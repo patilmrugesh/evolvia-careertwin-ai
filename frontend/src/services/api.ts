@@ -28,9 +28,14 @@ import {
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
+export interface RefreshAttemptResult {
+  session: LoginResponse | null
+  transientFailure: boolean
+}
+
 let accessToken: string | null = null
 let unauthorizedHandler: (() => void) | null = null
-let refreshInFlight: Promise<LoginResponse | null> | null = null
+let refreshInFlight: Promise<RefreshAttemptResult> | null = null
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
@@ -44,20 +49,26 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
-async function executeRefreshRequest(): Promise<LoginResponse | null> {
+async function executeRefreshRequest(): Promise<RefreshAttemptResult> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 60_000)
   try {
     const response = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
       },
     })
+    if (response.status >= 500) {
+      return { session: null, transientFailure: true }
+    }
     if (!response.ok) {
       accessToken = null
-      return null
+      return { session: null, transientFailure: false }
     }
     const data = (await response.json()) as LoginResponse
     accessToken = data.accessToken
@@ -66,27 +77,28 @@ async function executeRefreshRequest(): Promise<LoginResponse | null> {
       ch.postMessage({ type: 'SESSION_REFRESHED', accessToken: data.accessToken, email: data.email ?? null })
       ch.close()
     }
-    return data
+    return { session: data, transientFailure: false }
   } catch {
-    return null
+    return { session: null, transientFailure: true }
+  } finally {
+    clearTimeout(timeoutId)
   }
 }
 
 /**
  * Single-flight + cross-tab coordinated refresh token exchange using the HttpOnly refresh cookie.
- * Uses Web Locks API (when available) so simultaneous multi-tab reloads do not race on rotation.
+ * Distinguishes transient cold-start/network failures from invalid refresh credentials.
  */
-export async function refreshAccessToken(): Promise<LoginResponse | null> {
+export async function refreshAccessToken(): Promise<RefreshAttemptResult> {
   if (refreshInFlight) {
     return refreshInFlight
   }
 
-  refreshInFlight = (async () => {
+  refreshInFlight = (async (): Promise<RefreshAttemptResult> => {
     if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks) {
       return navigator.locks.request('evolvia-refresh-lock', async () => {
-        // If another tab just refreshed and updated our in-memory token via BroadcastChannel, reuse it.
         if (accessToken) {
-          return { accessToken, tokenType: 'Bearer', expiresIn: 900 }
+          return { session: { accessToken, tokenType: 'Bearer', expiresIn: 900 }, transientFailure: false }
         }
         return executeRefreshRequest()
       })
@@ -116,7 +128,7 @@ async function request<T>(
   }
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 30000)
+  const timeoutId = setTimeout(() => controller.abort(), 60_000)
 
   let response: Response
   try {
@@ -140,9 +152,16 @@ async function request<T>(
   }
 
   if (response.status === 401 && requiresAuth && !isRetry) {
-    const refreshed = await refreshAccessToken()
-    if (refreshed) {
+    const { session, transientFailure } = await refreshAccessToken()
+    if (session) {
       return request<T>(path, options, requiresAuth, true)
+    }
+    if (transientFailure) {
+      throw new ApiError({
+        status: 503,
+        code: 'BACKEND_UNAVAILABLE',
+        message: 'Backend is waking up or temporarily unreachable. Your session was not cleared—please retry in a few seconds.',
+      })
     }
     if (unauthorizedHandler) {
       unauthorizedHandler()

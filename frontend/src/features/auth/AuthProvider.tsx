@@ -83,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
     refreshAccessToken()
-      .then(async (session) => {
+      .then(async ({ session }) => {
         if (!active || !session) return
         setToken(session.accessToken)
         setEmail(session.email ?? null)

@@ -1,18 +1,18 @@
 # Changelog
 
 ## [Unreleased]
-### Added (V0.1 – Project Foundation)
-- Root `.gitignore` and `.env.example` for environment variable management without committing secrets.
-- Backend foundation in `backend/` using Java 21 LTS, Spring Boot `3.4.13`, and Maven:
-  - Feature-based modular monolith package structure under `com.evolvia.backend`.
-  - `application.yml` with env-var-driven PostgreSQL datasource, HikariCP, Flyway, JPA `ddl-auto: validate`, `open-in-view: false`, and restricted Actuator health exposure.
-  - `V0_1__baseline.sql` Flyway baseline migration.
-  - `SecurityConfig` (stateless, CSRF disabled, `/actuator/health` public, all other routes `401` JSON) and `CorsConfig` (`CORS_ALLOWED_ORIGINS`).
-  - `GlobalExceptionHandler` and `ApiErrorResponse` matching `docs/API.md`.
-  - Automated tests (`BackendApplicationTests`, `SecurityConfigTest`: 6 tests passing).
-- Frontend foundation in `frontend/` using React 19, TypeScript, Vite 8, Tailwind CSS v4, and React Router:
-  - `AppShell`, `HealthPage` (live `/actuator/health` connectivity with loading/error/retry states), and `DashboardPlaceholderPage`.
-  - Centralized API client (`src/services/api.ts`), typed error/health contracts (`src/types/api.ts`), `cn()` utility (`src/lib/utils.ts`), and Vite dev proxy.
+### Added (V0.2 – Authentication & Student Profiling)
+- Flyway migration `V1__schema.sql` adding `users` (with `role` `CHECK ('STUDENT','TPO','ADMIN')`, default `STUDENT`) and `student_profiles` (`full_name`, `college`, `branch`, `academic_year`, `interests`, `self_reported_skills`, `goals`, `created_at`, `updated_at`).
+- Backend authentication (`com.evolvia.backend.user`, `com.evolvia.backend.auth`):
+  - `POST /api/v1/auth/register` (BCrypt strength 12, lowercase email normalization, duplicate email `409`, `STUDENT`-only registration with `403` on privileged role attempts).
+  - `POST /api/v1/auth/login` (HS256 JWT via `jjwt` 0.12.6, 30-minute TTL, `401` on invalid credentials).
+  - `JwtAuthenticationFilter` and `@EnableMethodSecurity` role-based foundation.
+- Backend student profile (`com.evolvia.backend.profile`):
+  - `GET /api/v1/profile` (`200` or `404` if not yet created) and `PUT /api/v1/profile` (upsert with ownership derived from JWT principal, tag normalization, server-managed timestamps).
+- Frontend V0.2 SaaS UI:
+  - `LandingPage`, `RegisterPage`, `LoginPage`, 3-step `OnboardingPage`, protected `DashboardPage` (powered by `GET /api/v1/profile`), `ProfileSettingsPage`, `AuthProvider` (in-memory JWT only), `ProtectedRoute`, and reusable UI components (`Button`, `Input`, `Card`, `Badge`, `TagInput`).
+- Automated tests: 17 backend tests passing (`BackendApplicationTests`, `SecurityConfigTest`, `AuthControllerTest`, `ProfileControllerTest`) and clean frontend `oxlint` + `vite build`.
 
-### Documentation
-- Updated `docs/TASKS.md`, `docs/ARCHITECTURE.md`, and `README.md` with verified V0.1 setup and decisions.
+## [0.1.0] - 2026-11-29
+### Added (V0.1 – Project Foundation)
+- Root `.gitignore`, `.env.example`, Spring Boot 3.4.13 / Java 21 foundation, PostgreSQL 16 + Flyway `V0_1__baseline.sql`, Security + CORS, React/TypeScript/Vite/Tailwind v4 health UI, and 6 baseline tests.

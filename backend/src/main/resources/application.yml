@@ -58,24 +58,36 @@ management:
     health:
       show-details: never
       show-components: never
+      probes:
+        enabled: true
 
 # ── Server ──────────────────────────────────────────────────
 server:
   port: ${SERVER_PORT:8080}
+  error:
+    include-stacktrace: never
+  tomcat:
+    max-http-form-post-size: 1MB
   # Compress responses ≥ 1 KB for common text types.
   compression:
     enabled: true
     mime-types: application/json,text/html,text/plain
     min-response-size: 1024
 
-# ── CORS ────────────────────────────────────────────────────
-# Injected into SecurityConfig at startup.
-# Multiple origins can be comma-separated in the env var.
+# ── CORS, JWT, Cookies & Rate Limiting ──────────────────────
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
     # Required via JWT_SECRET environment variable (no hardcoded fallback).
     secret: ${JWT_SECRET}
-    expiry-seconds: ${JWT_EXPIRY_SECONDS:1800}
+    expiry-seconds: ${JWT_EXPIRY_SECONDS:900}
+    refresh-expiry-seconds: ${REFRESH_EXPIRY_SECONDS:604800}
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+    same-site: ${COOKIE_SAME_SITE:Lax}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:20}
+    action-per-minute: ${RATE_LIMIT_ACTION_PER_MINUTE:30}
 

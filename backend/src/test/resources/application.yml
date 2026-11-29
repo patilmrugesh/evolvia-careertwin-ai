@@ -28,4 +28,7 @@ app:
   jwt:
     secret: test-secret-at-least-32-chars-long-for-hs256-safety
     expiry-seconds: 1800
+  rate-limit:
+    auth-per-minute: 100
+    action-per-minute: 100
 

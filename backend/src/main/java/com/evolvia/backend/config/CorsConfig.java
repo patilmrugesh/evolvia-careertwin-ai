@@ -47,7 +47,7 @@ public class CorsConfig {
         config.setAllowedOrigins(origins);
 
         // Only methods used by the REST API + OPTIONS for preflight.
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         // Allow Authorization header so the browser can send bearer tokens.
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));

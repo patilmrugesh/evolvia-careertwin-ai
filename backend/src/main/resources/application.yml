@@ -75,7 +75,7 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
-    # Unused in V0.1; wired up in V0.2 (auth milestone).
-    secret: ${JWT_SECRET:placeholder-must-be-overridden-in-v02}
+    # Required via JWT_SECRET environment variable (no hardcoded fallback).
+    secret: ${JWT_SECRET}
     expiry-seconds: ${JWT_EXPIRY_SECONDS:1800}
 

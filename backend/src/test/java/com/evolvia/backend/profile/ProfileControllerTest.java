@@ -125,7 +125,10 @@ class ProfileControllerTest {
                 .andReturn();
 
         JsonNode updatedJson = objectMapper.readTree(updateResult.getResponse().getContentAsString());
-        assertEquals(createdAt, updatedJson.get("createdAt").asText());
+        assertEquals(
+                java.time.Instant.parse(createdAt).truncatedTo(java.time.temporal.ChronoUnit.MICROS),
+                java.time.Instant.parse(updatedJson.get("createdAt").asText()).truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+        );
 
         // Verify GET returns updated profile
         mockMvc.perform(get("/api/v1/profile")

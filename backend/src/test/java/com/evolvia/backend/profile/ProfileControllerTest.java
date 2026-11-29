@@ -45,11 +45,15 @@ class ProfileControllerTest {
     private StudentProfileRepository profileRepository;
 
     @Autowired
+    private com.evolvia.backend.auth.repository.RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
     private UserRepository userRepository;
 
     @BeforeEach
     void setUp() {
         profileRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 

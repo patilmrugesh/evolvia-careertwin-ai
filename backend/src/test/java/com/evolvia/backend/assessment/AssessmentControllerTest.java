@@ -67,6 +67,7 @@ class AssessmentControllerTest {
     @Autowired private CareerRoleRepository careerRoleRepository;
     @Autowired private SkillRepository skillRepository;
     @Autowired private StudentProfileRepository profileRepository;
+    @Autowired private com.evolvia.backend.auth.repository.RefreshTokenRepository refreshTokenRepository;
     @Autowired private UserRepository userRepository;
 
     private UUID roleId;
@@ -135,6 +136,7 @@ class AssessmentControllerTest {
         careerRoleRepository.deleteAll();
         skillRepository.deleteAll();
         profileRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 

@@ -44,6 +44,9 @@ class AuthControllerTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private com.evolvia.backend.auth.repository.RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Value("${app.jwt.secret}")
@@ -51,6 +54,7 @@ class AuthControllerTest {
 
     @BeforeEach
     void setUp() {
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 

@@ -77,6 +77,7 @@ class RoadmapControllerTest {
     @Autowired private CareerRoleRepository careerRoleRepository;
     @Autowired private SkillRepository skillRepository;
     @Autowired private StudentProfileRepository profileRepository;
+    @Autowired private com.evolvia.backend.auth.repository.RefreshTokenRepository refreshTokenRepository;
     @Autowired private UserRepository userRepository;
 
     private UUID fullStackRoleId;
@@ -169,6 +170,7 @@ class RoadmapControllerTest {
         careerRoleRepository.deleteAll();
         skillRepository.deleteAll();
         profileRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -428,6 +430,52 @@ class RoadmapControllerTest {
         mockMvc.perform(get("/api/v1/roadmaps/" + roadmapId + "/prompts/" + sqlSkillId)
                         .header("Authorization", "Bearer " + otherToken))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Competency regression: worse reassessment updates latest score, preserves history, and invalidates roadmap")
+    void competencyRegressionUpdatesGapsAndInvalidatesRoadmap() throws Exception {
+        String token = registerLoginAndProfile("regress@evolvia.dev", "Regress Student");
+
+        // 1. Initial assessment: passes SQL (100%)
+        takeAssessment(token, dataAnalystRoleId, Map.of(sqlQId, "a"));
+
+        MvcResult createRes = mockMvc.perform(post("/api/v1/roadmaps")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("roleId", dataAnalystRoleId))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].taskType").value("MAINTAIN"))
+                .andReturn();
+        String roadmapId = objectMapper.readTree(createRes.getResponse().getContentAsString()).get("id").asText();
+
+        // 2. Subsequent assessment: performs worse on SQL (0%)
+        takeAssessment(token, dataAnalystRoleId, Map.of(sqlQId, "b"));
+
+        // History preserves both attempts (100% and 0%)
+        mockMvc.perform(get("/api/v1/assessments")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        // Skill gap now reflects 0% (gap = 80)
+        mockMvc.perform(get("/api/v1/skill-gaps/" + dataAnalystRoleId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skills[0].measuredScore").value(0.0))
+                .andExpect(jsonPath("$.skills[0].gap").value(80.0));
+
+        // Roadmap is flagged outdated, and regeneration creates LEARN remediation
+        mockMvc.perform(get("/api/v1/roadmaps/" + roadmapId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outdatedEvidence").value(true));
+
+        mockMvc.perform(post("/api/v1/roadmaps/" + roadmapId + "/regenerate")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].taskType").value("LEARN"))
+                .andExpect(jsonPath("$.items[0].measuredScore").value(0.0));
     }
 
     @Test

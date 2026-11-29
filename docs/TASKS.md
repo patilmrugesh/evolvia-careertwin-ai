@@ -1,21 +1,21 @@
-# Current milestone: V0.2 – authentication and student profiling
-Status: **Implemented and verified** (awaiting review before commit and tag `v0.2.0`).
+# Current milestone: V0.3 – skill assessment engine
+Status: **Implemented and verified** (awaiting review before commit and tag `v0.3.0`).
 
-- [x] Preserve V0.1: verified clean Git status, committed V0.1, and tagged `v0.1.0`.
-- [x] Update `AGENTS.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/ARCHITECTURE.md`, `README.md`, and `CHANGELOG.md` for V0.2.
-- [x] Create Flyway migration `V1__schema.sql` (`users` with `role` + `CHECK` constraint, `student_profiles` with `full_name`, `college`, `branch`, `academic_year`, `interests`, `self_reported_skills`, `goals`, timestamps).
-- [x] Implement `Role`, `User`, `UserRepository`, `JwtService`, `JwtAuthenticationFilter`, `AuthService`, `AuthController`, and updated `SecurityConfig`.
-- [x] Implement `StudentProfile`, `StudentProfileRepository`, `ProfileRequest`, `ProfileResponse`, `ProfileService`, and `ProfileController` with strict ownership enforcement.
-- [x] Build V0.2 frontend: `LandingPage`, `RegisterPage`, `LoginPage`, `OnboardingPage` (3-step), `DashboardPage` (powered by `GET /api/v1/profile`), `ProfileSettingsPage`, `AuthProvider` (in-memory JWT), and `ProtectedRoute`.
-- [x] Run backend tests (`./mvnw verify -Dspring.profiles.active=test` — 17/17 passing), frontend `npm run lint` (0 warnings/errors), `npm run build`, and live PostgreSQL persistence verification.
+- [x] Validate V0.2 (`v0.2.0`) and run V0.1/V0.2 regression suite (17/17 passing).
+- [x] Create Flyway `V2__assessment_schema.sql` (`skills`, `career_roles`, `role_skills`, `questions`, `assessment_attempts`, `assessment_answers`, `student_skill_scores`).
+- [x] Seed curated initial question bank in `V3__question_bank.sql`: 3 career roles, 10 skills, 60 MCQs (20 EASY, 20 MEDIUM, 20 HARD) with options, correct keys, and explanations.
+- [x] Implement `CareerController` (`GET /api/v1/careers`) and `AssessmentController` (`POST /start`, `GET /{attemptId}`, `POST /submit`, `GET /{attemptId}/results`, `GET /assessments`).
+- [x] Enforce profile prerequisite (`409`), ownership (`404`), pessimistic write locking on submit (`409` duplicate prevention), deterministic scoring (`100 * correct / total`), and zero pre-submission key leakage.
+- [x] Build frontend assessment pages (`AssessmentsPage`, `AssessmentRunnerPage`, `AssessmentResultsPage` with Recharts bar chart) and update `DashboardPage` with latest validated skill scores.
+- [x] Run backend tests (`./mvnw verify` — 23/23 passing), frontend `oxlint` + `vite build`, and live PostgreSQL E2E verification.
 
-## Completed in V0.1
-- Tagged `v0.1.0` (`c4753e9`): Spring Boot 3.4.13 / Java 21, React 19 / Vite 8 / Tailwind CSS v4, PostgreSQL 16, Flyway baseline, Security + CORS, `/actuator/health` UI.
+## Completed milestones
+- `v0.1.0`: Foundation, Docker PostgreSQL 16, Flyway baseline, Security + CORS, Health UI.
+- `v0.2.0`: JWT auth (`STUDENT` role), BCrypt, student profile CRUD, onboarding & dashboard UI.
 
-## Known blockers / notes
-- Logout is client-side in V1 (clears in-memory JWT; token remains valid until 30-minute expiry).
-- Page refresh clears the in-memory JWT and requires signing in again.
-- Hosting provider selection for V0.9 deployment is still pending.
+## Known limitations
+- Initial 60-MCQ bank is a curated MVP dataset, not an industry-validated psychometric exam.
+- No automated Playwright browser click-through was executed in this session (verified via TypeScript/oxlint/build + live PostgreSQL API E2E).
 
 ## Next milestone
-V0.3 technical assessment (question bank, attempt locking, server-side scoring, no answer-key leakage).
+V0.4 career recommendation and skill-gap analysis (`GET /api/v1/recommendations`, `GET /api/v1/skill-gaps/{roleId}`).

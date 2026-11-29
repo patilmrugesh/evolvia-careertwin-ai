@@ -8,9 +8,12 @@ Base `/api/v1`; JSON; UUID strings; ISO-8601 UTC timestamps. Protected routes re
 | POST /auth/login | {email,password} | 200 {accessToken,tokenType:"Bearer",expiresIn:1800} |
 | GET /profile | none | 200 profile; 404 if absent |
 | PUT /profile | {fullName,college,branch,academicYear,interests:[string],selfReportedSkills:[string],goals} | 200 profile |
-| GET /careers | none | 200 [{id,name,description}] |
-| POST /assessments/start | {} | 201 {attemptId,questions:[{id,skillId,prompt,options:[{id,text}]}]} |
-| POST /assessments/submit | {attemptId,answers:[{questionId,optionId}]} | 200 {attemptId,skillScores:[{skillId,score,questionCount}]} |
+| GET /careers | none | 200 [{id,name,description,questionCount,skills:[{skillId,skillName,category,weight,requiredLevel}]}] |
+| POST /assessments/start | {roleId?: UUID} | 201 {attemptId,roleId,roleName,status,startedAt,questions:[{id,skillId,skillName,difficulty,prompt,options:[{id,text}]}]} |
+| GET /assessments | none | 200 [{attemptId,roleId,roleName,status,startedAt,submittedAt,totalQuestions,correctCount,overallScore,skillScores:[{skillId,skillName,score,questionCount}]}] |
+| GET /assessments/{attemptId} | none | 200 assigned questions (if STARTED, no keys) |
+| POST /assessments/submit | {attemptId,answers:[{questionId,optionId?:string}]} | 200 results {attemptId,roleId,roleName,status,startedAt,submittedAt,totalQuestions,correctCount,unansweredCount,overallScore,skillScores:[{skillId,skillName,score,questionCount}],questionReviews:[...]} |
+| GET /assessments/{attemptId}/results | none | 200 submitted results (409 if STARTED) |
 | GET /recommendations | none | 200 [{roleId,roleName,matchScore,coverage,interestAligned}] |
 | GET /skill-gaps/{roleId} | none | 200 [{skillId,skillName,requiredLevel,score,gap,priority,evidenceStatus}] |
 | POST /roadmaps | {roleId} | 201 roadmap |

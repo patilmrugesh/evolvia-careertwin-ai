@@ -1,5 +1,5 @@
 # Evolvia agent instructions
-Read docs/SRS.md, ARCHITECTURE.md, DATABASE.md, API.md, ROADMAP.md and TASKS.md before editing. Current milestone is V0.2 (auth and student profiling). Spring Boot is mandatory; do not substitute Node backend or Supabase Auth. Use Java 21, Maven, React/TypeScript/Vite, PostgreSQL/Flyway, feature-based modular monolith.
+Read docs/SRS.md, ARCHITECTURE.md, DATABASE.md, API.md, ROADMAP.md and TASKS.md before editing. Current milestone is V0.3 (skill assessment engine). Spring Boot is mandatory; do not substitute Node backend or Supabase Auth. Use Java 21, Maven, React/TypeScript/Vite, PostgreSQL/Flyway, feature-based modular monolith.
 
 Inspect existing files first. Explain a short implementation plan, then make the smallest coherent change. Ask before changing architecture, contracts or dependencies substantially. Keep controllers thin, use DTOs, services and repositories; enforce ownership, validation and transaction boundaries. Never expose answer keys, passwords, tokens or persistence entities. Never disable security globally, hardcode business results or commit secrets. Use versioned migrations; do not rewrite applied migrations. Do not implement future milestones or placeholder UI.
 

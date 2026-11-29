@@ -19,8 +19,10 @@ import {
   type LoginResponse,
   type ProfileRequest,
   type ProfileResponse,
+  type RecommendationsResponse,
   type RegisterRequest,
   type RegisterResponse,
+  type SkillGapAnalysisResponse,
   type SubmitAssessmentRequest,
 } from '@/types/api'
 
@@ -167,4 +169,14 @@ export async function fetchAssessmentResults(attemptId: string): Promise<Assessm
 
 export async function fetchAssessmentHistory(): Promise<AssessmentHistoryItem[]> {
   return request<AssessmentHistoryItem[]>('/api/v1/assessments', { method: 'GET' }, true)
+}
+
+// ── Career Intelligence & Skill Gaps (V0.4) ───────────────────────────────
+
+export async function fetchRecommendations(): Promise<RecommendationsResponse> {
+  return request<RecommendationsResponse>('/api/v1/recommendations', { method: 'GET' }, true)
+}
+
+export async function fetchSkillGaps(roleId: string): Promise<SkillGapAnalysisResponse> {
+  return request<SkillGapAnalysisResponse>(`/api/v1/skill-gaps/${roleId}`, { method: 'GET' }, true)
 }

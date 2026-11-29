@@ -159,6 +159,67 @@ export interface AssessmentHistoryItem {
   skillScores: SkillScore[]
 }
 
+// ── V0.4: Recommendations & Skill Gaps ────────────────────────────────────
+
+export type RoleEvidenceStatus = 'SUFFICIENT_EVIDENCE' | 'INSUFFICIENT_EVIDENCE'
+export type SkillGapStatus = 'REQUIREMENT_MET' | 'NEEDS_IMPROVEMENT' | 'UNKNOWN'
+
+export interface CareerRecommendationItem {
+  roleId: string
+  roleName: string
+  description: string
+  measuredMatch: number | null
+  assessmentCoverage: number
+  coverageAdjustedScore: number | null
+  eligibleForRanking: boolean
+  rank: number | null
+  evidenceStatus: RoleEvidenceStatus
+  measuredSkillCount: number
+  requiredSkillCount: number
+  interestAligned: boolean
+  strengths: string[]
+  improvementAreas: string[]
+  unassessedSkills: string[]
+  summary: string
+}
+
+export interface RecommendationsResponse {
+  minimumCoverageThreshold: number
+  rankingBasis: string
+  hasAnyMeasuredSkills: boolean
+  recommendations: CareerRecommendationItem[]
+}
+
+export interface SkillGapItem {
+  skillId: string
+  skillName: string
+  category: string
+  requiredLevel: number
+  measuredScore: number | null
+  weight: number
+  status: SkillGapStatus
+  gap: number | null
+  priority: number | null
+  sourceAttemptId: string | null
+  assessedAt: string | null
+  recommendationNote: string
+}
+
+export interface SkillGapAnalysisResponse {
+  roleId: string
+  roleName: string
+  description: string
+  measuredMatch: number | null
+  assessmentCoverage: number
+  evidenceStatus: RoleEvidenceStatus
+  measuredSkillCount: number
+  requiredSkillCount: number
+  requirementMetCount: number
+  needsImprovementCount: number
+  unassessedCount: number
+  skills: SkillGapItem[]
+}
+
 export interface ApiErrorResponse {
   status: number
   code: string

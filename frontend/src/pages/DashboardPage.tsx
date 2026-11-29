@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BookOpen,
   ClipboardCheck,
+  Compass,
   GraduationCap,
   Loader2,
   Pencil,
@@ -102,6 +103,12 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to="/careers">
+            <Button variant="outline">
+              <Compass className="h-4 w-4" />
+              Career Match
+            </Button>
+          </Link>
           <Link to="/assessments">
             <Button>
               <ClipboardCheck className="h-4 w-4" />

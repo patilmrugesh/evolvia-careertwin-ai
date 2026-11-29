@@ -11,6 +11,8 @@ import { ProfileSettingsPage } from '@/pages/ProfileSettingsPage'
 import { AssessmentsPage } from '@/pages/AssessmentsPage'
 import { AssessmentRunnerPage } from '@/pages/AssessmentRunnerPage'
 import { AssessmentResultsPage } from '@/pages/AssessmentResultsPage'
+import { CareerIntelligencePage } from '@/pages/CareerIntelligencePage'
+import { SkillGapDetailPage } from '@/pages/SkillGapDetailPage'
 import { HealthPage } from '@/pages/HealthPage'
 
 function App() {
@@ -69,6 +71,22 @@ function App() {
               element={
                 <ProtectedRoute>
                   <AssessmentResultsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/careers"
+              element={
+                <ProtectedRoute>
+                  <CareerIntelligencePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/careers/:roleId/gaps"
+              element={
+                <ProtectedRoute>
+                  <SkillGapDetailPage />
                 </ProtectedRoute>
               }
             />

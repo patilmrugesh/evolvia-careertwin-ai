@@ -25,18 +25,19 @@ export function AppShell({ children }: AppShellProps) {
 
   const navLinks = isAuthenticated
     ? [
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Assessments', href: '/assessments' },
-        { label: 'Profile Settings', href: '/profile' },
-      ]
+      { label: 'Dashboard', href: '/dashboard' },
+      { label: 'Assessments', href: '/assessments' },
+      { label: 'Career Match', href: '/careers' },
+      { label: 'Profile', href: '/profile' },
+    ]
     : [{ label: 'Home', href: '/' }]
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <header className="border-b border-border bg-card/95 backdrop-blur-xs sticky top-0 z-50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
-            <Link to={isAuthenticated ? '/dashboard' : '/'} className="flex items-center gap-2.5 group">
+          <div className="flex h-16 items-center justify-between gap-3">
+            <Link to={isAuthenticated ? '/dashboard' : '/'} className="flex items-center gap-2.5 group shrink-0">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold text-sm">
                 E
               </div>
@@ -48,13 +49,13 @@ export function AppShell({ children }: AppShellProps) {
               </div>
             </Link>
 
-            <nav className="flex items-center gap-1">
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   to={link.href}
                   className={cn(
-                    'px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
+                    'px-3 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap',
                     location.pathname === link.href
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -65,12 +66,12 @@ export function AppShell({ children }: AppShellProps) {
               ))}
             </nav>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {isAuthenticated ? (
                 <>
-                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground px-2.5 py-1 rounded-md bg-muted">
-                    <User className="h-3.5 w-3.5" />
-                    {profile?.fullName ?? email}
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground px-2.5 py-1 rounded-md bg-muted max-w-44 truncate">
+                    <User className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{profile?.fullName ?? email}</span>
                   </span>
                   <Button variant="ghost" size="sm" onClick={handleLogout}>
                     <LogOut className="h-4 w-4" />
@@ -91,6 +92,25 @@ export function AppShell({ children }: AppShellProps) {
               )}
             </div>
           </div>
+
+          {isAuthenticated && (
+            <nav aria-label="Mobile navigation" className="flex md:hidden flex-wrap items-center gap-1 pb-2.5">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  to={link.href}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                    location.pathname === link.href
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                  )}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -100,7 +120,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <footer className="border-t border-border py-5 bg-card/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Evolvia – CareerTwin AI · V0.3 Skill Assessment Engine</span>
+          <span>Evolvia – CareerTwin AI · V0.4 Career Intelligence &amp; Skill Gaps</span>
           <Link to="/system" className="hover:text-foreground transition-colors">
             System Status
           </Link>

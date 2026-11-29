@@ -433,6 +433,43 @@ class RoadmapControllerTest {
     }
 
     @Test
+    @DisplayName("Duplicate roadmap creation with identical inputs returns existing active roadmap without archiving")
+    void duplicateRoadmapCreationReturnsExistingWithoutArchiving() throws Exception {
+        String token = registerLoginAndProfile("dup@evolvia.dev", "Dup Student");
+        takeAssessment(token, dataAnalystRoleId, Map.of(sqlQId, "b"));
+
+        String payload = objectMapper.writeValueAsString(Map.of(
+                "roleId", dataAnalystRoleId,
+                "weeklyHours", 10
+        ));
+
+        MvcResult first = mockMvc.perform(post("/api/v1/roadmaps")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String firstId = objectMapper.readTree(first.getResponse().getContentAsString()).get("id").asText();
+
+        // Equivalent duplicate POST returns 200 OK with the same roadmap ID
+        MvcResult second = mockMvc.perform(post("/api/v1/roadmaps")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andReturn();
+        String secondId = objectMapper.readTree(second.getResponse().getContentAsString()).get("id").asText();
+
+        assertEquals(firstId, secondId);
+
+        // History still contains only 1 roadmap (no unnecessary archive/revision)
+        mockMvc.perform(get("/api/v1/roadmaps")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
     @DisplayName("Competency regression: worse reassessment updates latest score, preserves history, and invalidates roadmap")
     void competencyRegressionUpdatesGapsAndInvalidatesRoadmap() throws Exception {
         String token = registerLoginAndProfile("regress@evolvia.dev", "Regress Student");

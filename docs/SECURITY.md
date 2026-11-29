@@ -27,7 +27,8 @@
 - Request size limits: `1 MB` max form/multipart. Stack traces suppressed (`server.error.include-stacktrace: never`).
 - Actuator exposes `/actuator/health` (`liveness`/`readiness`) with `show-details: never`.
 
-## 5. Dependency Audits
+## 5. Dependency & Container Audits
 - **Frontend**: `npm audit --omit=dev` → **0 vulnerabilities**.
-- **Backend**: Audited all 86 runtime Maven dependencies via `osv.dev/v1/querybatch`: `jjwt` `0.12.6` and `flyway` reported 0 advisories; 18 Spring Boot `3.4.13`-managed packages reported advisories (including `pgjdbc 42.7.8` SCRAM DoS, `spring-security` X.509/DaoAuth, `tomcat-embed-core 10.1.50`, `jackson 2.18.5`). Unused auth providers (X.509, DaoAuthenticationProvider) are not enabled, PostgreSQL uses trusted `sslmode=require`, and static HTML is served by Cloudflare Pages/Nginx rather than Tomcat. Major-version upgrades are deferred to post-Stage 1 maintenance.
+- **Backend**: Upgraded `spring-boot-starter-parent` to `3.5.16` and pinned `postgresql` to `42.7.15`, `jackson-bom` to `2.21.7` (resolving `GHSA-7hhh-6rmp-j9qf`), and `tomcat` to `10.1.62` (resolving `CVE-2026-65905`, `CVE-2026-65637`, `CVE-2026-68525`, `CVE-2026-65182`). `jjwt 0.12.6`, `flyway`, `postgresql 42.7.15`, `jackson-core 2.21.7`, `tomcat-embed-core 10.1.62`, and `spring-security` have **0** critical/high advisories. Only 2 unreachable `spring-webmvc 6.2.19` CRITICAL advisories (`GHSA-j9f9-w8pj-32f8` SSE view fragments; `GHSA-pc63-qcmh-9cmg` `XsltView`) and `log4j-api 2.24.3` (`GHSA-qv9r-c865-cp47` `MapMessage`) remain, none of which are reachable in Evolvia's JSON `@RestController` API. `DaoAuthenticationProvider` is not configured or used.
+- **Container Scan (`docker scout quickview`)**: `evolvia-backend:v1.0-cand` (`eclipse-temurin:21-jre-jammy`, 0C/0H base) reported `2C 0H 52M 8L` (the 2 unreachable Spring MVC advisories); `evolvia-frontend:v1.0-cand` (`nginx:alpine-slim`, local Compose fallback only) reported `1C 1H 0M 0L`.
 

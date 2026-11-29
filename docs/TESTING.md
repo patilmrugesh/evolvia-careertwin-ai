@@ -1,7 +1,7 @@
 # Testing & Verification Report (V0.9)
 
 ## 1. Automated Test Suite
-- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **46/46 passing** (0 failures, 0 errors, 0 skipped):
+- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **48/48 passing** (0 failures, 0 errors, 0 skipped):
   - `AuthControllerTest` (7): Registration, `STUDENT`-only enforcement, login, invalid creds.
   - `SecurityHardeningAndRefreshTest` (4): `HttpOnly` refresh cookie, single-use rotation, family-wide reuse detection, explicit CSRF header/Origin/`Sec-Fetch-Site` rejection (`403`), logout revocation, security headers, `429` rate limiting.
   - `ProfileControllerTest` (4): 404 before onboarding, CRUD, cross-user isolation.
@@ -9,7 +9,7 @@
   - `CareerIntelligenceControllerTest` (5): 60% coverage threshold, recommendations, skill gaps, isolation.
   - `SkillGapServiceUnitTest` (4): Mathematical formula verification.
   - `LearningPromptServiceTest` (2): Deterministic 7-step prompts, zero PII, `UNKNOWN` handling.
-  - `RoadmapControllerTest` (6): No-history `ASSESS_FIRST`, 2-student divergence, task completion vs competency separation, invalid manual mastery rejection (`400`/`409`), unrelated assessment isolation, competency regression, archival & regeneration.
+  - `RoadmapControllerTest` (7): No-history `ASSESS_FIRST`, 2-student divergence, task completion vs competency separation, invalid manual mastery rejection (`400`/`409`), unrelated assessment isolation, competency regression, idempotent duplicate roadmap creation (`200 OK` without archiving), archival & regeneration.
   - `SecurityConfigTest` & `BackendApplicationTests` (7): Context load & access control.
 - **Frontend (`npm run lint && npm run build`)**: `oxlint` **0 warnings, 0 errors**; `tsc -b && vite build` clean.
 

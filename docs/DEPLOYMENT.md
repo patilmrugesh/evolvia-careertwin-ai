@@ -23,24 +23,28 @@ Configured in [backend/Dockerfile](file:///Volumes/study/Projects/evolvia/backen
 - HikariCP: `maximum-pool-size: 5`, `minimum-idle: 1`, `connection-timeout: 30000` (handles Neon wake-up)
 - Measured in `docker run -m 512m --memory-swap 512m`: **296.5 MiB / 512 MiB (57.91%)**.
 
-## 4. Environment Variables
-### Render (Backend `SPRING_PROFILES_ACTIVE=prod`)
-- `SPRING_PROFILES_ACTIVE=prod`
-- `DB_URL=jdbc:postgresql://<neon-host>/<db>?sslmode=require`
-- `DB_USERNAME=<neon-user>`
-- `DB_PASSWORD=<neon-password>`
-- `JWT_SECRET=<openssl rand -base64 32>`
-- `JWT_EXPIRY_SECONDS=900`
-- `REFRESH_EXPIRY_SECONDS=604800`
-- `COOKIE_SECURE=true`
-- `COOKIE_SAME_SITE=Lax`
-- `CORS_ALLOWED_ORIGINS=https://<your-site>.pages.dev`
+## 4. Environment Variables (Deployment Matrix)
+| Variable | Service | Purpose | Visibility | Example Placeholder | Phase |
+|---|---|---|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Render | Activate `prod` config | Public | `prod` | Runtime |
+| `DB_URL` | Render | Neon **pooled** (`-pooler`) JDBC URL for HikariCP | Secret | `jdbc:postgresql://<host>-pooler.<region>.aws.neon.tech:5432/neondb?sslmode=require` | Runtime |
+| `FLYWAY_DB_URL` | Render | Neon **direct** (non-pooled) JDBC URL for Flyway DDL/locks | Secret | `jdbc:postgresql://<host>.<region>.aws.neon.tech:5432/neondb?sslmode=require` | Runtime |
+| `DB_USERNAME` | Render | Neon PostgreSQL role | Secret | `neondb_owner` | Runtime |
+| `DB_PASSWORD` | Render | Neon PostgreSQL password | Secret | `<neon-generated-password>` | Runtime |
+| `JWT_SECRET` | Render | HS256 signing key (≥ 32 bytes) | Secret | `<openssl rand -base64 32>` | Runtime |
+| `JWT_EXPIRY_SECONDS` | Render | Short-lived access JWT lifetime | Public | `900` | Runtime |
+| `REFRESH_EXPIRY_SECONDS` | Render | Refresh cookie lifetime | Public | `604800` | Runtime |
+| `COOKIE_SECURE` | Render | Enforce HTTPS-only cookies | Public | `true` | Runtime |
+| `COOKIE_SAME_SITE` | Render | Same-site cookie policy | Public | `Lax` | Runtime |
+| `CORS_ALLOWED_ORIGINS` | Render | Exact Cloudflare Pages origin | Public | `https://<your-site>.pages.dev` | Runtime |
+| `VITE_API_BASE_URL` | CF Pages | Empty for same-origin Pages Functions proxy | Public | `""` (empty) | Build |
+| `BACKEND_ORIGIN` | CF Pages | Upstream Render service URL for Pages Functions | Public | `https://<your-service>.onrender.com` | Runtime |
 
-### Cloudflare Pages (Frontend)
+> **Note**: Both Cloudflare Pages Free and Render Free support connecting private GitHub repositories without paid plans.
+
+### Cloudflare Pages Build Settings
 - Build command: `npm ci && npm run build` (root directory: `frontend`)
 - Output directory: `dist`
-- `VITE_API_BASE_URL=` (empty for same-origin Pages Functions proxy)
-- `BACKEND_ORIGIN=https://<your-render-service>.onrender.com`
 
 ## 5. Local Presentation Fallback (Zero Internet Core Flow)
 For live college presentations without cloud dependency:

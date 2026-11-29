@@ -1,12 +1,10 @@
-# Current milestone: V0.9 – production readiness & zero-cost deployment prep
-Status: **Implemented and verified; awaiting release approval**.
+# Current milestone: V1.0 Stage 1 Release — Phase A Pre-Deployment Preparation
+Status: **Pre-deployment checks complete; awaiting deployment approval**.
 
-- [x] Phase A: Verify `v0.5.0` baseline, configs, Java 21, and regression suite.
-- [x] Phase B–C: Implement `V6__refresh_tokens.sql`, `RefreshTokenService` (SHA-256 hashes, single-use rotation, family reuse detection, logout), `RateLimitingFilter` (`429`), security headers, and `npm audit` (0 vulns).
-- [x] Phase D: Serialize concurrent initial roadmap creation (`findByIdForUpdate`), verify competency regression and 32 resource URLs.
-- [x] Phase E–G: Add `application-prod.yml` / `application-dev.yml`, `RequestLoggingFilter` (`X-Request-Id`), Actuator liveness/readiness probes, and PostgreSQL 16 backup/restore drill.
-- [x] Phase H–K: Frontend persistent session restoration + `BroadcastChannel` cross-tab logout + cold-start timeout handling, 512 MB Dockerfiles (296.5 MiB measured), Cloudflare Pages Functions proxy, `render.yaml`, `.github/workflows/ci.yml`.
-- [x] Phase L–O: Live Playwright E2E (reload + logout + 2 students), 46/46 backend tests, `oxlint` + `vite build`, all docs updated.
+- [x] Phase A1–A2: Verified `v0.9.0` baseline (`bec6081`); upgraded Spring Boot `3.5.16` + `pgjdbc 42.7.15`; verified `DaoAuthenticationProvider` unused.
+- [x] Phase A3–A5: Made duplicate `POST /api/v1/roadmaps` idempotent (`200 OK`, zero unnecessary archives); increased proxy/client timeouts to `55s`/`60s` and preserved sessions on transient `503`/`504`.
+- [x] Phase A6–A9: Verified private repo support, Neon `FLYWAY_DB_URL` direct vs `DB_URL` pooled config, clean disposable DB (`10` skills, `3` roles, `60` questions, `32` resources, `0` synthetic students), and `docker compose --profile fullstack`.
+- [x] Phase A10–A11: Final regression (`48/48` backend, `oxlint` + `vite build`, live Playwright E2E), docs updated, pre-deployment report ready.
 
 ## Completed milestones
 - `v0.1.0`–`v0.5.0`: Foundation, JWT auth & profile, 60-MCQ assessments, career intelligence & skill gaps, personalized learning roadmaps & integrated dashboard.

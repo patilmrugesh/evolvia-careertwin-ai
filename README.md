@@ -1,5 +1,5 @@
 # Evolvia – CareerTwin AI
-Career intelligence for engineering students. Evolvia is an adaptive, mastery-driven Career Digital Twin platform (*Same career. Different students. Different journeys. Continuous evolution.*). Current status: **V0.9 production-ready** (PostgreSQL 16, Spring Boot 3.4.13 / Java 21, Flyway `V0_1`–`V6`, HttpOnly refresh-token rotation + in-memory JWT auth, rate limiting, Dockerfiles + Compose fullstack fallback, GitHub Actions CI, INR 0 deployment blueprint, and full Stage 1 feature set).
+Career intelligence for engineering students. Evolvia is an adaptive, mastery-driven Career Digital Twin platform (*Same career. Different students. Different journeys. Continuous evolution.*). Current status: **V1.0 Phase A pre-deployment ready** (`v0.9.0` baseline hardened with Spring Boot 3.5.16 / Java 21, `pgjdbc 42.7.15`, PostgreSQL 16, Flyway `V0_1`–`V6`, HttpOnly refresh-token rotation + CSRF protection, idempotent roadmap creation, 512 MB Docker + Neon + Cloudflare Pages INR 0 blueprint).
 
 ## Prerequisites
 - Java 21 LTS (e.g., Temurin 21)

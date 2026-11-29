@@ -25,7 +25,7 @@ docker exec evolvia-postgres-1 psql -U "$POSTGRES_USER" -d postgres -c "DROP DAT
 - Never edit applied migrations (`V0_1`–`V6`); always add `V7__*.sql` for schema evolution.
 
 ## 4. Free-Tier Cold Starts & Quota Monitoring
-- **Render Free**: Spins down after 15 min idle (30–50s wake-up). The frontend enforces a 30s timeout and surfaces a friendly retry message (`503`/`504`) without artificial keep-alive pings.
+- **Render Free**: Spins down after 15 min idle (30–50s wake-up). Cloudflare Pages Functions allow a `55s` upstream timeout and the frontend allows `60s`, distinguishing transient `503`/`504`/network errors from `401` so active sessions are never falsely logged out during wake-up and assessment answers remain preserved in state. No artificial keep-alive traffic is generated.
 - **Neon Free**: Compute scales to zero after 5 min idle (~1–3s wake-up). `hikari.connection-timeout: 30000` handles wake-up transparently. Monitor 1 GB storage and 100 CU-hours/month in the Neon dashboard.
 - **Cloudflare Pages**: Monitor 100,000 daily Function requests in Cloudflare dashboard.
 

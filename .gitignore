@@ -1,0 +1,51 @@
+# ──────────────────────────────────────────────────────────────
+#  Evolvia – CareerTwin AI  |  Root .gitignore
+# ──────────────────────────────────────────────────────────────
+
+# ── Secrets – NEVER commit these ─────────────────────────────
+.env
+*.env.local
+*.env.production
+
+# ── OS generated ──────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+
+# ── IDE ───────────────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ── Backend (Maven) ───────────────────────────────────────────
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# ── Frontend (Node) ───────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Docker local overrides ────────────────────────────────────
+docker-compose.override.yml
+

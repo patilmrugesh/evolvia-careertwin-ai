@@ -1,0 +1,31 @@
+spring:
+  datasource:
+    # H2 in-memory is NOT used here.  Tests that need a real database
+    # use Testcontainers (added in V0.3+).  The context-load test below
+    # slices with @SpringBootTest(webEnvironment=NONE) and mocks the
+    # datasource to avoid requiring a live PostgreSQL.
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    database-platform: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false   # Flyway disabled in unit tests; schema managed by test setup
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  jwt:
+    secret: test-secret-at-least-32-chars-long-for-hs256-safety
+    expiry-seconds: 1800
+

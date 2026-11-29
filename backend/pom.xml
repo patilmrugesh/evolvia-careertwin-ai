@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.4.13</version>
+		<relativePath/>
+	</parent>
+
+	<groupId>com.evolvia</groupId>
+	<artifactId>evolvia-backend</artifactId>
+	<version>0.1.0-SNAPSHOT</version>
+	<name>evolvia-backend</name>
+	<description>Evolvia – CareerTwin AI backend service</description>
+
+	<properties>
+		<java.version>21</java.version>
+		<!-- JWT library version; pinned to prevent silent upgrades -->
+		<jjwt.version>0.12.6</jjwt.version>
+	</properties>
+
+	<dependencies>
+		<!-- ── Core web ──────────────────────────────────────────── -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+
+		<!-- ── Persistence ───────────────────────────────────────── -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+
+		<!-- ── Database migrations ───────────────────────────────── -->
+		<!--
+			flyway-core provides the core migration engine.
+			flyway-database-postgresql is required for Spring Boot 3.x + Flyway 10+
+			when targeting PostgreSQL (pluggable database support).
+		-->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+
+		<!-- ── Security ──────────────────────────────────────────── -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+
+		<!--
+			JJWT – JSON Web Token library (io.jsonwebtoken).
+			Used in V0.2 auth; declared here so the security foundation can
+			reference it without introducing it mid-milestone.
+			api: compile-time API, impl + jackson: runtime only.
+		-->
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-api</artifactId>
+			<version>${jjwt.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-impl</artifactId>
+			<version>${jjwt.version}</version>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-jackson</artifactId>
+			<version>${jjwt.version}</version>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- ── Validation ────────────────────────────────────────── -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+
+		<!-- ── Observability ─────────────────────────────────────── -->
+		<!--
+			Actuator exposes /actuator/health.  We restrict exposure to health
+			only and hide details so the endpoint is safe to make public.
+		-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
+		<!-- ── Database driver ───────────────────────────────────── -->
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- ── Developer experience ──────────────────────────────── -->
+		<!--
+			Lombok reduces boilerplate (@Data, @Builder, @Slf4j, etc.).
+			It is an annotation processor; it never ships in the final JAR
+			(optional=true ensures transitive consumers don't pull it in).
+		-->
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<optional>true</optional>
+		</dependency>
+
+		<!-- ── Dev tools (local development only) ────────────────── -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-devtools</artifactId>
+			<scope>runtime</scope>
+			<optional>true</optional>
+		</dependency>
+
+		<!-- ── Testing ───────────────────────────────────────────── -->
+		<!--
+			spring-boot-starter-test bundles JUnit 5, Mockito, AssertJ,
+			MockMvc, and TestRestTemplate — everything needed for unit and
+			slice tests.  It is the single correct test dependency for 3.x.
+		-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!--
+			Spring Security test support (@WithMockUser, SecurityMockMvcRequestPostProcessors).
+			Kept separate because it has its own artifact.
+		-->
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!--
+			H2 in-memory database used only in unit/slice tests that do not
+			require a real PostgreSQL instance (e.g., context-load and security
+			tests).  Integration tests that test migrations or constraints will
+			use Testcontainers in V0.3+.
+		-->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- Spring Boot Maven plugin: packages executable JAR -->
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<!-- Exclude Lombok from the final JAR -->
+					<excludes>
+						<exclude>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>

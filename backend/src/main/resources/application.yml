@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: evolvia-backend
+
+  # ── Datasource ──────────────────────────────────────────────
+  # All credentials are read from environment variables.
+  # Never hardcode values here.
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Pool naming aids identification in DB pg_stat_activity.
+      pool-name: evolvia-pool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  # ── JPA / Hibernate ─────────────────────────────────────────
+  jpa:
+    # Disable Open Session In View to prevent lazy-loading queries during view rendering.
+    open-in-view: false
+    # validate: Hibernate checks that entities match the schema
+    # but does NOT modify it.  Flyway owns all DDL.
+    hibernate:
+      ddl-auto: validate
+    # show-sql exposes query details; keep false unless debugging.
+    show-sql: false
+    properties:
+      hibernate:
+        # Always store and read timestamps in UTC.
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+
+  # ── Flyway ──────────────────────────────────────────────────
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # baseline-on-migrate: false (default) – fail fast if the
+    # schema_version table is absent and no baseline exists.
+    # We start with an explicit V0_1__baseline.sql.
+    baseline-on-migrate: false
+    out-of-order: false
+
+# ── Actuator ────────────────────────────────────────────────
+# Expose only the health endpoint.  Details are hidden so no
+# internal information leaks through the public endpoint.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
+# ── Server ──────────────────────────────────────────────────
+server:
+  port: ${SERVER_PORT:8080}
+  # Compress responses ≥ 1 KB for common text types.
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/plain
+    min-response-size: 1024
+
+# ── CORS ────────────────────────────────────────────────────
+# Injected into SecurityConfig at startup.
+# Multiple origins can be comma-separated in the env var.
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  jwt:
+    # Unused in V0.1; wired up in V0.2 (auth milestone).
+    secret: ${JWT_SECRET:placeholder-must-be-overridden-in-v02}
+    expiry-seconds: ${JWT_EXPIRY_SECONDS:1800}
+

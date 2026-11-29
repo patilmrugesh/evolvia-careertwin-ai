@@ -1,8 +1,10 @@
 package com.evolvia.backend.common.exception;
 
+import com.evolvia.backend.auth.controller.AuthController;
 import com.evolvia.backend.common.dto.ApiErrorResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -57,6 +59,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex) {
         return build(HttpStatus.UNAUTHORIZED, ex.getCode(), ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(AuthController.RefreshClearedException.class)
+    public ResponseEntity<ApiErrorResponse> handleRefreshCleared(AuthController.RefreshClearedException ex) {
+        UnauthorizedException cause = ex.getCauseException();
+        ApiErrorResponse body = ApiErrorResponse.builder()
+                .status(HttpStatus.UNAUTHORIZED.value())
+                .code(cause.getCode())
+                .message(cause.getMessage())
+                .build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.SET_COOKIE, ex.getClearedCookie().toString())
+                .body(body);
     }
 
     @ExceptionHandler(ForbiddenException.class)

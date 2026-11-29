@@ -11,6 +11,7 @@ import com.evolvia.backend.user.entity.Role;
 import com.evolvia.backend.user.entity.User;
 import com.evolvia.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Handles student registration and credential authentication.
+ * Handles student registration, credential authentication, refresh rotation, and logout.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -30,6 +32,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
@@ -59,19 +62,39 @@ public class AuthService {
         return new RegisterResponse(saved.getId(), saved.getEmail(), saved.getRole());
     }
 
-    @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
+    @Transactional
+    public AuthSessionResult login(LoginRequest request) {
         String normalizedEmail = normalizeEmail(request.email());
 
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password"));
+                .orElseThrow(() -> {
+                    log.warn("Security event: failed login attempt (unknown account)");
+                    return new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password");
+                });
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            log.warn("Security event: failed login attempt for userId={}", user.getId());
             throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password");
         }
 
-        String token = jwtService.generateToken(user);
-        return new LoginResponse(token, "Bearer", jwtService.getExpirySeconds());
+        String accessToken = jwtService.generateToken(user);
+        String refreshToken = refreshTokenService.issueInitialToken(user);
+        LoginResponse response = new LoginResponse(accessToken, "Bearer", jwtService.getExpirySeconds(), user.getEmail());
+        return new AuthSessionResult(response, refreshToken);
+    }
+
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public AuthSessionResult refresh(String rawRefreshToken) {
+        RefreshTokenService.RotatedSession rotated = refreshTokenService.rotateToken(rawRefreshToken);
+        User user = rotated.user();
+        String accessToken = jwtService.generateToken(user);
+        LoginResponse response = new LoginResponse(accessToken, "Bearer", jwtService.getExpirySeconds(), user.getEmail());
+        return new AuthSessionResult(response, rotated.newRawRefreshToken());
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        refreshTokenService.revokeByRawToken(rawRefreshToken);
     }
 
     private String normalizeEmail(String email) {
@@ -84,5 +107,6 @@ public class AuthService {
             throw new IllegalArgumentException("Password must not exceed 72 UTF-8 bytes");
         }
     }
-}
 
+    public record AuthSessionResult(LoginResponse loginResponse, String refreshToken) {}
+}

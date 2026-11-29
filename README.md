@@ -1,5 +1,5 @@
 # Evolvia – CareerTwin AI
-Career intelligence for engineering students. Long-term vision: an evolving career digital twin and career simulation. Current status: **V0.3 implemented** (PostgreSQL 16, Spring Boot 3.4.13 / Java 21, Flyway `V0_1`–`V3`, JWT auth, student profiling, 60-MCQ skill assessment engine, Recharts results UI).
+Career intelligence for engineering students. Long-term vision: an evolving career digital twin and career simulation. Current status: **V0.4 implemented** (PostgreSQL 16, Spring Boot 3.4.13 / Java 21, Flyway `V0_1`–`V3`, JWT auth, student profiling, 60-MCQ skill assessment engine, deterministic career recommendations & skill-gap intelligence).
 
 ## Prerequisites
 - Java 21 LTS (e.g., Temurin 21)

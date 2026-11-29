@@ -16,19 +16,46 @@ flowchart TD
 ```
 
 ## Packages
-`com.evolvia.backend`: `auth`, `user`, `profile`, `assessment`, `career`, `skillgap` (V0.4), `roadmap` (V0.5), `dashboard` (V0.5), `config`, `common`. Within features use controller/service/repository/entity/dto as needed. Controllers validate DTOs; services enforce rules and transaction boundaries; repositories query data. Never return entities directly. Cross-feature access via services/repositories without circular dependencies.
-Frontend: `src/features/{auth,profile,assessment,career,roadmap,dashboard}`, `components`, `pages`, `services`, `types`. Central API client handles errors and authentication. Do not duplicate scoring in UI. Recharts renders skill-wise assessment scores on the results page.
+`com.evolvia.backend`: `auth`, `user`, `profile`, `assessment`, `career`, `skillgap`, `roadmap` (V0.5), `dashboard` (V0.5), `config`, `common`. Within features use controller/service/repository/entity/dto as needed. Controllers validate DTOs; services enforce rules and transaction boundaries; repositories query data. Never return entities directly. Cross-feature access via services/repositories without circular dependencies.
+Frontend: `src/features/{auth,profile,assessment,career,roadmap,dashboard}`, `components`, `pages`, `services`, `types`. Central API client handles errors and authentication. Do not duplicate scoring in UI. Recharts renders skill-wise assessment scores, career comparisons, and current-vs-required skill-gap charts.
 
 ## Security
 Public: `GET /actuator/health`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`. Other APIs require valid JWT; derive user ID and role from verified `AuthenticatedUser` principal, not request body. BCrypt passwords (strength 12), signed HS256 JWT (`jjwt` 0.12.6) with at least 256-bit random secret from `JWT_SECRET`, issuer (`evolvia-api`) and expiry validation, 30-minute lifetime. Public registration assigns `STUDENT` only and rejects privileged role attempts with `403`. Keep access token in memory for V1; refresh page requires login again. Logout clears token; token remains valid until expiry (documented limitation). No refresh tokens in V1. CORS exact configured origins; bearer-only API, no cookie authentication. Restrict actuator exposure to health, hide details. Do not log credentials or tokens.
 
 ## Intelligence algorithm v1
-Each skill score = 100 × correct answers / questions for that skill in latest submitted attempt. Missing evidence is unknown, not a measured zero. For each role, weights sum to 100 and required levels are positive. Contribution = weight × min(score / requiredLevel, 1); unknown contributes zero provisionally and is explicitly flagged. Match = sum of contributions, rounded only for display. Coverage = sum of weights of measured skills. Gap = max(requiredLevel − score, 0) for measured skills; unknown gaps remain null. Priority = weight × gap / requiredLevel; unknown skills get an assessment-first task before learning priorities. Sort by priority descending, tie by skill ID. Rank roles by match descending, tie by role ID. Display interest alignment separately; do not claim predictive validity. Roadmap uses curated resources for gaps and assessment-first tasks for unknowns; no invented links.
+Each skill score = `100 × correct answers / questions for that skill` in the latest `SUBMITTED` attempt containing that skill (resolved deterministically via `submitted_at DESC, attempt_id DESC`). Unassessed skills resolve to `UNKNOWN` (never treated as a measured `0.00`). Self-reported profile skills are never mixed into validated scores.
 
-### V0.4 Latest-Score-Per-Skill Retrieval Strategy
-Because students can take role-focused assessments (30–36 MCQs covering a subset of skills) as well as comprehensive assessments (60 MCQs covering all 10 skills), V0.4 must retrieve the **latest measured score per `skill_id`** across all `SUBMITTED` attempts for `user_id` (ordered by `submitted_at DESC`, selecting the newest `student_skill_scores` row per skill), rather than reading only the single most recent attempt:
-- **Measured `0.00` (`evidenceStatus = MEASURED`)**: A `student_skill_scores` row exists for `(attempt_id, skill_id)` in a `SUBMITTED` attempt, meaning the student was tested on that skill and scored `0.00`. `gap = requiredLevel - 0 = requiredLevel`.
-- **Unassessed (`evidenceStatus = UNKNOWN`)**: No `student_skill_scores` row exists for `skill_id` in any `SUBMITTED` attempt for that student. `score = null`, `gap = null`, `priority = null`, and the skill triggers an assessment-first task in V0.5 roadmaps rather than being misclassified as a zero.
+### Mathematical Formulas (V0.4)
+- **Skill achievement**: $\text{achievement} = \min\left(\frac{\text{studentScore}}{\text{requiredLevel}}, 1\right)$
+- **Weighted contribution**: $\text{weightedContribution} = \text{weight} \times \text{achievement}$
+- **Measured weight & coverage**: $\text{measuredWeight} = \sum_{\text{measured}} \text{weight}$, $\quad \text{assessmentCoverage} = \frac{\text{measuredWeight}}{\text{totalWeight}} \times 100$
+- **Measured match** (when $\text{measuredWeight} > 0$, else `null`): $\text{measuredMatch} = \frac{\sum \text{weightedContribution}}{\text{measuredWeight}} \times 100$
+- **Coverage-adjusted ranking score**: $\text{coverageAdjustedScore} = \frac{\sum \text{weightedContribution}}{\text{totalWeight}} \times 100 = \text{measuredMatch} \times \frac{\text{assessmentCoverage}}{100}$
+- **Skill gap** (measured skills only; `null` if `UNKNOWN`): $\text{gap} = \max(\text{requiredLevel} - \text{studentScore}, 0)$
+- **Improvement priority** (measured skills only; `null` if `UNKNOWN`): $\text{priority} = \frac{\text{weight} \times \text{gap}}{\text{requiredLevel}}$
+
+### Worked Example (Full Stack Developer)
+Assume `role_skills` targets: Java (`weight=25, required=75`), JavaScript (`25, 75`), HTML/CSS (`15, 70`), REST (`15, 70`), SQL (`10, 70`), Git (`10, 65`) → `totalWeight = 100`.
+Suppose a student has measured scores: Java `100` (capped at `1.0`), JavaScript `50`, HTML/CSS `70`, REST `UNKNOWN`, SQL `0`, Git `65`:
+- `measuredWeight = 25 + 25 + 15 + 10 + 10 = 85` → `assessmentCoverage = 85.00%` (`>= 60%` → `SUFFICIENT_EVIDENCE`).
+- Contributions: Java `25 × 1.0 = 25.00`, JS `25 × (50/75) = 16.6667`, HTML/CSS `15 × 1.0 = 15.00`, SQL `10 × 0 = 0.00`, Git `10 × 1.0 = 10.00` → Sum = `66.6667`.
+- `measuredMatch = 66.6667 / 85 × 100 = 78.43%`, `coverageAdjustedScore = 66.67%`.
+- Gaps & priorities: SQL (`gap=70, priority=10×70/70=10.00`), JS (`gap=25, priority=25×25/75=8.33`), REST (`UNKNOWN, gap=null, priority=null`).
+
+### Coverage Threshold, Ranking Strategy & Limitations
+- **60% minimum coverage heuristic**: Roles with `assessmentCoverage < 60%` are labeled `INSUFFICIENT_EVIDENCE` (`eligibleForRanking = false`) so partial 1-skill tests cannot appear as reliable top recommendations. This threshold is an MVP heuristic, not a statistically validated confidence interval.
+- **Ranking**: Eligible roles rank by `coverageAdjustedScore DESC`, `measuredMatch DESC`, `assessmentCoverage DESC`, `roleId ASC`. Ineligible roles follow (`rank = null`).
+- **Interest alignment & limitations**: `interestAligned` is computed from profile interests and displayed separately without altering technical scores. Scores reflect alignment with curated V1 role targets only and do not predict hiring probability.
+
+### Data Flow & Scalability
+`CareerRecommendationController` / `SkillGapController` → `CompetencyResolutionService` (1 `JOIN FETCH` query across `SUBMITTED` attempts, zero N+1) → `SkillGapService.evaluateRole` (shared deterministic evaluator) → `CareerRecommendationService` (ranking + interest alignment + summaries). No calculated match/gap rows are redundantly persisted. As per-student attempt history grows large, `CompetencyResolutionService` can switch to a PostgreSQL `DISTINCT ON (skill_id)` query backed by `idx_assessment_attempts_user_submitted` without changing service contracts.
+
+### Preparing for V0.5 (Personalized Roadmap Engine)
+V0.5 `RoadmapService` will consume V0.4 services directly without duplicating matching or gap formulas:
+- **Role requirements**: `CareerRoleRepository` + `RoleSkillRepository`.
+- **Latest validated competencies & provenance**: `CompetencyResolutionService.resolveLatestBySkill(userId)` (or `SkillGapService.analyzeRoleSkillGaps(userId, roleId)` which returns `sourceAttemptId` and `assessedAt` per skill).
+- **Assessment-first tasks**: Skills with `SkillGapStatus.UNKNOWN` are scheduled first with a prompt to complete an assessment covering those skills.
+- **Prioritized learning tasks**: Skills with `SkillGapStatus.NEEDS_IMPROVEMENT` are already sorted by `priority DESC, weight DESC, skillId ASC` and mapped to curated V1 learning resources; `REQUIREMENT_MET` skills do not need remediation tasks.
 
 ## Data and operations
 Flyway owns schema; Hibernate ddl-auto=validate. Assessment submission locks attempt, checks ownership/status, saves answers and scores in one transaction. Dashboard reads latest submitted attempt and latest saved roadmap. Use UTC timestamps. Global exception handler returns documented errors. Local ports: UI 5173, API 8080, DB 5432. Production: static frontend + HTTPS Spring Boot service + private managed PostgreSQL; provider selection pending. Configure secrets via host environment.

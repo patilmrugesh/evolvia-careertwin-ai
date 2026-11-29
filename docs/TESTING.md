@@ -21,7 +21,8 @@
 
 ## 3. Infrastructure & Reliability Verification
 - **512 MB Container Test**: `docker run -m 512m --memory-swap 512m` with `SPRING_PROFILES_ACTIVE=prod` → `/actuator/health` `UP` (`liveness`, `readiness`), idle **288.9 MiB**, post-workload **313.5 MiB / 512 MiB (61.23%)**, `RestartCount=0`, `OOMKilled=false`, avg latency `35 ms`, max `70 ms`.
-- **PostgreSQL 16 Concurrency Verification**: 4 simultaneous initial roadmap creations (`[201,201,201,201]`, 1 `ACTIVE`), 4 simultaneous `PATCH`es (`[200,200,200,200]`), 3 simultaneous regenerations (`[409,409,201]`, 1 `ACTIVE`), 2 simultaneous refresh rotations (`[200,401]`, zero `500`s).
+- **PostgreSQL 16 Concurrency Verification**: 4 simultaneous identical `POST /api/v1/roadmaps` requests (`[201,200,200,200]`, 1 distinct ID, 1 `ACTIVE`, 0 `ARCHIVED`, 1 total history), 4 simultaneous `PATCH`es (`[200,200,200,200]`), 3 simultaneous regenerations (`[409,409,201]`, 1 `ACTIVE`), 2 simultaneous refresh rotations (`[200,401]`, zero `500`s).
+- **Container Scan (`docker scout quickview`)**: `evolvia-backend:v1.0-cand` (`2C 0H 52M 8L`, 0C/0H base image `eclipse-temurin:21-jre-jammy`); `evolvia-frontend:v1.0-cand` (`1C 1H 0M 0L`, `nginx:alpine-slim` local fallback).
 - **PostgreSQL 16 Backup & Restore Drill**: `pg_dump -Fc` + `pg_restore` into disposable `evolvia_restore_test` verified `10` skills, `3` roles, `60` questions, `32` resources, `13` student profiles, `13` submitted attempts, `78` skill scores, `12` active roadmaps, `7` archived roadmaps, `7` revisions.
 - **Resource URL Audit**: 32/32 URLs in `V5` checked (29 HTTP `200`, 3 Cloudflare `403` to `curl`, 0 `404`/`5xx`).
 

@@ -8,7 +8,7 @@ Each release must work within its scope; retain prior stable tags and regression
 | v0.3.0 | Day 3 | Assessment | Server scoring and saved attempts; no answer leakage |
 | v0.4.0 | Day 4 | Career ranking and gaps | Deterministic tested scoring; explainable results |
 | v0.5.0 | Day 5 | Personalized Learning Roadmap & Integrated Dashboard | Competency-driven roadmaps, curated resources, template AI prompts, task lifecycle, reassessment & regeneration loop, integrated dashboard |
-| v0.9.0 | Day 6 | Integration and deployment | Regression tests, HTTPS, smoke test |
+| v0.9.0 | Day 6 | Production readiness & INR 0 deployment prep | Refresh-token auth, rate limiting, Dockerfiles, CI, backup/restore, 512 MB test |
 | v1.0.0 | Day 7 | Stable presentation MVP | Two distinct demo profiles; all SRS gates pass |
 | v2.0.0 | Weeks 2–3 | Digital twin, continuous mastery-driven learning, topic-level assessment & retention testing, adaptive roadmap, contextual mentor | Skill history and plan update verified; AI evaluation |
 | v3.0.0 | Weeks 4–5 | What-if simulation, job market intelligence & emerging skill demand, market-aware adaptive learning, GitHub evidence, practical assessments | Traceable evidence and simulation assumptions |

@@ -5,7 +5,9 @@ Base `/api/v1`; JSON; UUID strings; ISO-8601 UTC timestamps. Protected routes re
 |---|---|---|
 | GET /actuator/health | none; public | 200 {status:"UP"}; 503 if down |
 | POST /auth/register | {email,password} (optional role rejected if != STUDENT) | 201 {id,email,role} |
-| POST /auth/login | {email,password} | 200 {accessToken,tokenType:"Bearer",expiresIn:1800} |
+| POST /auth/login | {email,password} | 200 {accessToken,tokenType:"Bearer",expiresIn:900,email} + Set-Cookie HttpOnly evolvia_refresh |
+| POST /auth/refresh | HttpOnly evolvia_refresh cookie | 200 {accessToken,tokenType:"Bearer",expiresIn:900,email} + rotated Set-Cookie (401 on reuse/expiry) |
+| POST /auth/logout | HttpOnly evolvia_refresh cookie | 204 No Content + clears cookie and revokes token family |
 | GET /profile | none | 200 profile; 404 if absent |
 | PUT /profile | {fullName,college,branch,academicYear,interests:[string],selfReportedSkills:[string],goals} | 200 profile |
 | GET /careers | none | 200 [{id,name,description,questionCount,skills:[{skillId,skillName,category,weight,requiredLevel}]}] |

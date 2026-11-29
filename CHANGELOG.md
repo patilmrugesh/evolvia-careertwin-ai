@@ -1,6 +1,21 @@
 # Changelog
 
-## [Unreleased] - V0.5
+## [Unreleased] - V0.9
+### Added (V0.9 – Production Readiness & Zero-Cost Deployment Prep)
+- **Persistent Authentication (`V6__refresh_tokens.sql`, `RefreshTokenService`, `AuthController`)**:
+  - Added `HttpOnly` refresh token cookies (`evolvia_refresh`) backed by SHA-256 hashed tokens in PostgreSQL (`refresh_tokens`), single-use rotation, family-wide reuse detection (`401 REFRESH_TOKEN_REUSED`), and server-side revocation on `POST /api/v1/auth/logout`.
+  - Frontend `AuthProvider` + `api.ts` restore sessions on full page reload via `POST /api/v1/auth/refresh`, deduplicate concurrent refreshes, synchronize cross-tab logout via `BroadcastChannel`, and surface cold-start/network timeouts cleanly.
+- **Security & Observability (`RateLimitingFilter`, `RequestLoggingFilter`, `SecurityConfig`)**:
+  - Added fixed-window rate limiting (`429 RATE_LIMIT_EXCEEDED` with `Retry-After`) on auth, assessment, and roadmap write endpoints.
+  - Added `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Content-Security-Policy`, `1 MB` request limits, `X-Request-Id` correlation logging, and Actuator `liveness`/`readiness` probes.
+- **Concurrency & Production Config**:
+  - Serialized concurrent initial roadmap creation by locking the `User` row (`findByIdForUpdate`) before checking `findActiveForUpdate`.
+  - Added `application-dev.yml`, `application-prod.yml` (512 MB HikariCP tuning), `backend/Dockerfile` (`-Xms128m -Xmx256m -XX:+UseSerialGC`), `frontend/Dockerfile` + `nginx.conf`, Cloudflare Pages Functions same-origin proxy (`frontend/functions/`), `render.yaml`, and `.github/workflows/ci.yml`.
+- **Documentation & Verification**:
+  - Created `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/TESTING.md`, `docs/OPERATIONS.md`.
+  - Verified 46/46 backend tests, `oxlint` (0 warnings/errors), `vite build`, `npm audit --omit=dev` (0 vulnerabilities), 512 MB Docker container test (296.5 MiB / 512 MiB), PostgreSQL 16 backup/restore drill, and live Playwright E2E reload/logout verification.
+
+## [0.5.0] - 2026-11-30
 ### Added (V0.5 – Personalized Learning Roadmap & Integrated Dashboard)
 - Database migrations (`V4__roadmap_schema.sql`, `V5__learning_resource_catalogue.sql`):
   - `learning_resources` (32 curated, freely accessible resources across all 10 skills, spanning `EASY`/`MEDIUM`/`HARD` and `DOCUMENTATION`/`TUTORIAL`/`INTERACTIVE`/`EXERCISE`/`VIDEO`).

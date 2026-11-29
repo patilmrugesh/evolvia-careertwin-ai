@@ -1,0 +1,27 @@
+# Testing & Verification Report (V0.9)
+
+## 1. Automated Test Suite
+- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **46/46 passing** (0 failures, 0 errors, 0 skipped):
+  - `AuthControllerTest` (7): Registration, `STUDENT`-only enforcement, login, invalid creds.
+  - `SecurityHardeningAndRefreshTest` (4): `HttpOnly` refresh cookie, single-use rotation, family-wide reuse detection, explicit CSRF header/Origin/`Sec-Fetch-Site` rejection (`403`), logout revocation, security headers, `429` rate limiting.
+  - `ProfileControllerTest` (4): 404 before onboarding, CRUD, cross-user isolation.
+  - `AssessmentControllerTest` (8): Start, no answer-key leakage, server scoring, concurrent/duplicate submission protection, history.
+  - `CareerIntelligenceControllerTest` (5): 60% coverage threshold, recommendations, skill gaps, isolation.
+  - `SkillGapServiceUnitTest` (4): Mathematical formula verification.
+  - `LearningPromptServiceTest` (2): Deterministic 7-step prompts, zero PII, `UNKNOWN` handling.
+  - `RoadmapControllerTest` (6): No-history `ASSESS_FIRST`, 2-student divergence, task completion vs competency separation, invalid manual mastery rejection (`400`/`409`), unrelated assessment isolation, competency regression, archival & regeneration.
+  - `SecurityConfigTest` & `BackendApplicationTests` (7): Context load & access control.
+- **Frontend (`npm run lint && npm run build`)**: `oxlint` **0 warnings, 0 errors**; `tsc -b && vite build` clean.
+
+## 2. Live Browser E2E Verification (Playwright + Chrome + PostgreSQL 16)
+- `verify-v09.mjs`:
+  - Registration → Login → Onboarding → Full page reload (`page.reload()`) preserves session on `/dashboard` and `/roadmap/:id`.
+  - Assessment → Roadmap generation → Logout → `/dashboard` redirects to `/login`.
+  - Independent Student 2 (`Bob V09`) verified; `mobileOverflow: false` (`390×844`); `Unexpected console errors: 0`.
+
+## 3. Infrastructure & Reliability Verification
+- **512 MB Container Test**: `docker run -m 512m --memory-swap 512m` with `SPRING_PROFILES_ACTIVE=prod` → `/actuator/health` `UP` (`liveness`, `readiness`), idle **288.9 MiB**, post-workload **313.5 MiB / 512 MiB (61.23%)**, `RestartCount=0`, `OOMKilled=false`, avg latency `35 ms`, max `70 ms`.
+- **PostgreSQL 16 Concurrency Verification**: 4 simultaneous initial roadmap creations (`[201,201,201,201]`, 1 `ACTIVE`), 4 simultaneous `PATCH`es (`[200,200,200,200]`), 3 simultaneous regenerations (`[409,409,201]`, 1 `ACTIVE`), 2 simultaneous refresh rotations (`[200,401]`, zero `500`s).
+- **PostgreSQL 16 Backup & Restore Drill**: `pg_dump -Fc` + `pg_restore` into disposable `evolvia_restore_test` verified `10` skills, `3` roles, `60` questions, `32` resources, `13` student profiles, `13` submitted attempts, `78` skill scores, `12` active roadmaps, `7` archived roadmaps, `7` revisions.
+- **Resource URL Audit**: 32/32 URLs in `V5` checked (29 HTTP `200`, 3 Cloudflare `403` to `curl`, 0 `404`/`5xx`).
+

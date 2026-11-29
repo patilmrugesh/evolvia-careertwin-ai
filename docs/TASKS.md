@@ -1,18 +1,15 @@
-# Current milestone: V0.5 – personalized learning roadmap & integrated dashboard
+# Current milestone: V0.9 – production readiness & zero-cost deployment prep
 Status: **Implemented and verified; awaiting release approval**.
 
-- [x] Phase A: Validate `v0.4.0`, run regression suite (34/34 backend, lint + build frontend), update SRS/ROADMAP/ARCHITECTURE with Career Digital Twin vision.
-- [x] Phase B–H: Flyway `V4__roadmap_schema.sql` & `V5__learning_resource_catalogue.sql` (all 10 skills, 32 curated resources, partial unique active index, revisions).
-- [x] Phase C–I: Implement `roadmap` (`LearningResource`, `Roadmap`, `RoadmapItem`, `RoadmapRevision`, `LearningPromptService`, `RoadmapService`, `RoadmapController`) and `dashboard` (`DashboardService`, `DashboardController`).
-- [x] Phase J–K: Build frontend `RoadmapPage`, `RoadmapDetailPage`, `RoadmapHistoryPage`, updated `DashboardPage`, `RoadmapItemCard`, `LearningPromptCard`, and `AppShell` nav.
-- [x] Phase L–M: Write and run unit & integration tests (40/40 backend passing), frontend `oxlint` + `vite build`, and 2-student Playwright Chrome E2E verification.
-- [x] Phase N–O: Update all 9 documentation files and prepare completion report for approval before committing/tagging `v0.5.0`.
+- [x] Phase A: Verify `v0.5.0` baseline, configs, Java 21, and regression suite.
+- [x] Phase B–C: Implement `V6__refresh_tokens.sql`, `RefreshTokenService` (SHA-256 hashes, single-use rotation, family reuse detection, logout), `RateLimitingFilter` (`429`), security headers, and `npm audit` (0 vulns).
+- [x] Phase D: Serialize concurrent initial roadmap creation (`findByIdForUpdate`), verify competency regression and 32 resource URLs.
+- [x] Phase E–G: Add `application-prod.yml` / `application-dev.yml`, `RequestLoggingFilter` (`X-Request-Id`), Actuator liveness/readiness probes, and PostgreSQL 16 backup/restore drill.
+- [x] Phase H–K: Frontend persistent session restoration + `BroadcastChannel` cross-tab logout + cold-start timeout handling, 512 MB Dockerfiles (296.5 MiB measured), Cloudflare Pages Functions proxy, `render.yaml`, `.github/workflows/ci.yml`.
+- [x] Phase L–O: Live Playwright E2E (reload + logout + 2 students), 46/46 backend tests, `oxlint` + `vite build`, all docs updated.
 
 ## Completed milestones
-- `v0.1.0`: Foundation, Docker PostgreSQL 16, Flyway baseline, Security + CORS, Health UI.
-- `v0.2.0`: JWT auth (`STUDENT` role), BCrypt, student profile CRUD, onboarding & dashboard UI.
-- `v0.3.0`: Flyway `V2`+`V3` (3 roles, 10 skills, 60 MCQs), server-graded assessment engine, Recharts results & history.
-- `v0.4.0`: Career recommendation & skill-gap intelligence engine (`CompetencyResolutionService`, `SkillGapService`, `CareerRecommendationService`, Recharts comparison/gap charts).
+- `v0.1.0`–`v0.5.0`: Foundation, JWT auth & profile, 60-MCQ assessments, career intelligence & skill gaps, personalized learning roadmaps & integrated dashboard.
 
 ## Next milestone
-V0.9 integration & deployment hardening.
+V1.0.0 stable presentation MVP release.

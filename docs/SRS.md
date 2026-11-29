@@ -2,10 +2,14 @@
 Status: proposed baseline; V1.0 presentation release in seven days.
 
 ## Purpose and USP
-Engineering students need actionable guidance connecting current competencies to career requirements. Evolvia turns assessment evidence into explainable career matches, skill gaps and learning plans. The long-term USP is an evolving Career Digital Twin with reassessment and what-if career simulation. Market uniqueness is not yet validated.
+Engineering students need actionable, individualized guidance connecting their current competencies to career requirements. Evolvia is an adaptive, mastery-driven Career Digital Twin platform that continuously guides each student toward their individual career goal. Core philosophy: *Same career. Different students. Different journeys. Continuous evolution.* The long-term learning cycle is: `Understand -> Assess -> Analyze -> Personalize -> Learn -> Reassess -> Adapt -> Advance -> Repeat`. Market uniqueness is not yet validated.
 
 ## Users and scope
-V1 supports students only. Supported roles: Full Stack Developer, AI/ML Engineer, Data Analyst. TPO and Admin portals, AI mentor, live market data, simulation, resume analysis and interviews are deferred.
+- **Implemented (V0.1–V0.5)**: Independent student registration, student profiling, 60-MCQ server-graded skill assessments, deterministic career recommendations & skill-gap intelligence across 3 roles (`Full Stack Developer`, `AI/ML Engineer`, `Data Analyst`), personalized learning roadmaps, curated 32-resource catalogue, template-generated AI tutoring prompts, continuous skill-level reassessment & regeneration loop, and integrated dashboard.
+- **Future Planned Scope (V2.0–V5.0, NOT implemented in V0.5)**:
+  - *V2.0*: Topic-level mastery, targeted fresh assessments, retention testing, contextual AI mentor, and adaptive topic-level learning.
+  - *V3.0*: Job market intelligence, emerging skill demand, market-aware adaptive learning, what-if career simulation, and practical/GitHub evidence.
+  - *V4.0–V5.0*: MoU-based institutional partnerships, verified college and university membership, institution-scoped TPO access, employer and HR accounts, job and internship listings, competency-based job matching, and student-controlled recruitment visibility.
 
 ## Functional requirements
 | ID | Requirement | Acceptance criterion |
@@ -15,8 +19,8 @@ V1 supports students only. Supported roles: Full Stack Developer, AI/ML Engineer
 | FR03 | Take technical assessment | Server selects questions, validates answers and calculates per-skill scores; no answer keys sent to client |
 | FR04 | Recommend careers | Rank all three roles from measured skills; explain scores and show interest preference separately |
 | FR05 | Identify gaps | Show required level, measured level and missing evidence for each skill |
-| FR06 | Generate roadmap | Prioritized tasks and curated resources for selected role; persist plan |
-| FR07 | Dashboard | Show actual profile, latest assessment, matches and saved roadmap; useful empty states |
+| FR06 | Generate personalized roadmap | Explicit career target selection (not forced to top recommendation); prioritized tasks, curated resources, and template-generated AI tutoring prompts based on latest validated competencies, unknown skills, weekly hours, and preferred format; track task lifecycle separately from validated competencies; support reassessment and regeneration |
+| FR07 | Integrated dashboard | Show actual profile, selected career goal, latest assessment, validated competencies, career matches, coverage, active roadmap, learning progress, next recommended action, and outdated-roadmap notice; useful empty states |
 
 ## Non-functional requirements
 - Security: BCrypt password hashing, short-lived signed JWT, ownership checks, restricted CORS, HTTPS in deployment, no secrets in Git.
@@ -27,7 +31,7 @@ V1 supports students only. Supported roles: Full Stack Developer, AI/ML Engineer
 - Maintainability: modular monolith, typed DTOs, automated tests, reproducible setup.
 
 ## Student journey
-Register → profile → assessment → career ranking → choose role → gaps → generate roadmap → dashboard. Returning users retrieve saved results.
+Register → profile → assessment → career ranking → choose career target → skill gaps → generate personalized roadmap → study resources & copy AI learning prompts → complete tasks → reassess → detect outdated roadmap → regenerate roadmap → dashboard. Returning users retrieve saved results and roadmap history.
 
 ## Release acceptance
 Two students with different assessment results receive demonstrably different recommendations. All FRs pass end-to-end tests; invalid inputs and unauthorized access are rejected; deployed frontend and backend communicate with persistent PostgreSQL. No placeholder business results or dead buttons. V1 uses deterministic scoring, not trained AI or a hiring probability.

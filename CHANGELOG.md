@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased] - V0.5
+### Added (V0.5 – Personalized Learning Roadmap & Integrated Dashboard)
+- Database migrations (`V4__roadmap_schema.sql`, `V5__learning_resource_catalogue.sql`):
+  - `learning_resources` (32 curated, freely accessible resources across all 10 skills, spanning `EASY`/`MEDIUM`/`HARD` and `DOCUMENTATION`/`TUTORIAL`/`INTERACTIVE`/`EXERCISE`/`VIDEO`).
+  - `roadmaps` with partial unique index `uq_roadmaps_user_role_active` enforcing at most one `ACTIVE` roadmap per `(user_id, role_id)`.
+  - `roadmap_items` with task types (`ASSESS_FIRST`, `LEARN`, `PRACTICE`, `MAINTAIN`, `REASSESS`), lifecycle states (`NOT_STARTED`, `IN_PROGRESS`, `READY_FOR_REASSESSMENT`, `NEEDS_FURTHER_LEARNING`, `REQUIREMENT_MET`), weekly milestone estimates, and assessment provenance.
+  - `roadmap_revisions` archiving superseded roadmaps on regeneration.
+- Backend (`com.evolvia.backend.roadmap`, `com.evolvia.backend.dashboard`):
+  - `RoadmapService` consuming `CompetencyResolutionService` and `SkillGapService` directly (zero duplicate formulas), enforcing prerequisite-aware prioritization, alternative resource selection on regeneration, equivalent task completion transfer, and outdated-evidence detection.
+  - `LearningPromptService` generating deterministic, template-based 7-step AI tutoring prompts without external LLM APIs, PII, or assessment answer keys.
+  - `RoadmapController` (`POST /api/v1/roadmaps`, `GET /api/v1/roadmaps`, `GET /api/v1/roadmaps/{id}`, `PATCH /api/v1/roadmaps/{id}/items/{itemId}`, `GET /api/v1/roadmaps/{id}/prompts/{skillId}`, `POST /api/v1/roadmaps/{id}/regenerate`).
+  - `DashboardService` & `DashboardController` (`GET /api/v1/dashboard`) aggregating profile, latest assessment, validated competencies, career recommendations, selected career goal, active roadmap, current objective, and next recommended action.
+  - Added `PATCH` to `CorsConfig` allowed methods.
+- Frontend (`src/pages/RoadmapPage.tsx`, `RoadmapDetailPage.tsx`, `RoadmapHistoryPage.tsx`, `DashboardPage.tsx`, `src/features/roadmap/`):
+  - Career target selector (any role, not forced to top match), weekly pacing timeline, curated resource links, copyable AI tutoring prompts, task lifecycle controls, outdated-evidence regeneration banner, and integrated Career Digital Twin dashboard.
+- Tests: 40/40 backend tests passing (`./mvnw verify -Dspring.profiles.active=test`), frontend `oxlint` (0 warnings/errors) + `vite build`, and 2-student Playwright Chrome E2E verification.
+
 ## [0.4.0] - 2026-11-30
 ### Added (V0.4 – Career Recommendation & Skill-Gap Intelligence Engine)
 - Competency resolution (`CompetencyResolutionService`, `ResolvedSkillCompetency`, `EvidenceStatus`):

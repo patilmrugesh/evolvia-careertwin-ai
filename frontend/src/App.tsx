@@ -1,28 +1,55 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from '@/features/auth/AuthProvider'
 import { AppShell } from '@/components/AppShell'
-import { DashboardPlaceholderPage } from '@/pages/DashboardPlaceholderPage'
+import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { LandingPage } from '@/pages/LandingPage'
+import { RegisterPage } from '@/pages/RegisterPage'
+import { LoginPage } from '@/pages/LoginPage'
+import { OnboardingPage } from '@/pages/OnboardingPage'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { ProfileSettingsPage } from '@/pages/ProfileSettingsPage'
 import { HealthPage } from '@/pages/HealthPage'
 
-/**
- * Root application component.
- *
- * V0.1 routing:
- * - /          → HealthPage (backend connectivity status)
- * - /dashboard → Placeholder (shows feature scope; implemented in V0.5)
- *
- * React Router is introduced now so the routing structure is established
- * early and each milestone adds routes incrementally.
- */
 function App() {
   return (
     <BrowserRouter>
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<HealthPage />} />
-          <Route path="/dashboard" element={<DashboardPlaceholderPage />} />
-          {/* Additional routes added in future milestones */}
-        </Routes>
-      </AppShell>
+      <AuthProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/system" element={<HealthPage />} />
+
+            <Route
+              path="/onboarding"
+              element={
+                <ProtectedRoute>
+                  <OnboardingPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfileSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AppShell>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

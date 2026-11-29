@@ -49,14 +49,14 @@ public class CorsConfig {
         // Only methods used by the REST API + OPTIONS for preflight.
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
-        // Allow Authorization header so the browser can send bearer tokens.
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        // Allow Authorization, Content-Type, Accept, and X-Requested-With (CSRF header for cookie endpoints).
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
 
-        // Expose no response headers to the browser beyond defaults.
-        config.setExposedHeaders(List.of());
+        // Expose correlation and rate-limit headers to the browser.
+        config.setExposedHeaders(List.of("X-Request-Id", "Retry-After"));
 
-        // Bearer-token auth; cookies never involved.
-        config.setAllowCredentials(false);
+        // Allow HttpOnly refresh cookie for exact configured origins.
+        config.setAllowCredentials(true);
 
         // Cache preflight for 30 minutes (reduces round trips).
         config.setMaxAge(1800L);

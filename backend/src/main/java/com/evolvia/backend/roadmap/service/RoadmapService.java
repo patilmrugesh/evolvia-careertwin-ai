@@ -89,7 +89,8 @@ public class RoadmapService {
 
     @Transactional
     public RoadmapDetailResponse generateRoadmap(UUID userId, GenerateRoadmapRequest request) {
-        User user = userRepository.findById(userId)
+        // Lock the existing User row to serialize concurrent initial roadmap creations for this student.
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found"));
         CareerRole role = careerRoleRepository.findById(request.roleId())
                 .orElseThrow(() -> new ResourceNotFoundException("ROLE_NOT_FOUND", "Career role not found"));

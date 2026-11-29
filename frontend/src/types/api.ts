@@ -220,6 +220,146 @@ export interface SkillGapAnalysisResponse {
   skills: SkillGapItem[]
 }
 
+// ── Roadmap & Integrated Dashboard (V0.5) ─────────────────────────────────
+
+export type RoadmapStatus = 'ACTIVE' | 'ARCHIVED'
+export type EvidenceStatus = 'UNKNOWN' | 'MEASURED'
+export type GenerationBasis = 'INITIAL' | 'REGENERATION'
+export type TaskType = 'ASSESS_FIRST' | 'LEARN' | 'PRACTICE' | 'MAINTAIN' | 'REASSESS'
+export type LearningTaskStatus =
+  | 'NOT_STARTED'
+  | 'IN_PROGRESS'
+  | 'READY_FOR_REASSESSMENT'
+  | 'NEEDS_FURTHER_LEARNING'
+  | 'REQUIREMENT_MET'
+export type ResourceDifficulty = 'EASY' | 'MEDIUM' | 'HARD'
+export type ResourceType = 'DOCUMENTATION' | 'VIDEO' | 'TUTORIAL' | 'INTERACTIVE' | 'EXERCISE' | 'ARTICLE'
+
+export interface LearningResourceSummary {
+  id: string
+  title: string
+  topicIdentifier: string
+  difficulty: ResourceDifficulty
+  resourceType: ResourceType
+  provider: string
+  url: string
+  estimatedMinutes: number
+  prerequisiteNote: string | null
+}
+
+export interface RoadmapItem {
+  id: string
+  skillId: string
+  skillName: string
+  skillCategory: string
+  position: number
+  taskType: TaskType
+  title: string
+  objective: string
+  status: LearningTaskStatus
+  estimatedMinutes: number
+  weekNumber: number
+  evidenceStatus: EvidenceStatus
+  measuredScore: number | null
+  requiredLevel: number
+  gap: number | null
+  priority: number | null
+  sourceAttemptId: string | null
+  completedAt: string | null
+  notes: string | null
+  resource: LearningResourceSummary | null
+}
+
+export interface RoadmapSummary {
+  id: string
+  roleId: string
+  roleName: string
+  status: RoadmapStatus
+  generationBasis: GenerationBasis
+  totalTasks: number
+  completedTasks: number
+  completionPercent: number
+  weeklyHours: number
+  preferredFormat: string | null
+  generatedAt: string
+  evidenceSnapshotAt: string | null
+  outdatedEvidence: boolean
+  latestEvidenceAt: string | null
+}
+
+export interface RoadmapDetail {
+  id: string
+  roleId: string
+  roleName: string
+  roleDescription: string
+  status: RoadmapStatus
+  generationBasis: GenerationBasis
+  totalTasks: number
+  completedTasks: number
+  completionPercent: number
+  weeklyHours: number
+  preferredFormat: string | null
+  generatedAt: string
+  evidenceSnapshotAt: string | null
+  outdatedEvidence: boolean
+  latestEvidenceAt: string | null
+  reassessmentGuidance: string
+  timelineDisclaimer: string
+  items: RoadmapItem[]
+}
+
+export interface GenerateRoadmapRequest {
+  roleId: string
+  weeklyHours?: number
+  preferredFormat?: string
+}
+
+export interface UpdateTaskStatusRequest {
+  status: LearningTaskStatus
+  notes?: string
+}
+
+export interface LearningPromptResponse {
+  roadmapId: string
+  skillId: string
+  skillName: string
+  roleName: string
+  measuredScore: number | null
+  requiredLevel: number
+  preferredFormat: string | null
+  prompt: string
+  disclaimer: string
+}
+
+export interface ResolvedSkillCompetency {
+  skillId: string
+  skillName: string
+  status: EvidenceStatus
+  score: number | null
+  sourceAttemptId: string | null
+  assessedAt: string | null
+  questionCount: number | null
+}
+
+export interface NextAction {
+  actionType: string
+  title: string
+  description: string
+  ctaLabel: string
+  ctaHref: string
+}
+
+export interface DashboardResponse {
+  profile: ProfileResponse | null
+  latestAssessment: AssessmentHistoryItem | null
+  validatedCompetencies: ResolvedSkillCompetency[]
+  recommendations: RecommendationsResponse
+  selectedCareerGoal: SkillGapAnalysisResponse | null
+  activeRoadmap: RoadmapDetail | null
+  currentLearningObjective: RoadmapItem | null
+  nextRecommendedAction: NextAction
+}
+
 export interface ApiErrorResponse {
   status: number
   code: string

@@ -180,3 +180,62 @@ export async function fetchRecommendations(): Promise<RecommendationsResponse> {
 export async function fetchSkillGaps(roleId: string): Promise<SkillGapAnalysisResponse> {
   return request<SkillGapAnalysisResponse>(`/api/v1/skill-gaps/${roleId}`, { method: 'GET' }, true)
 }
+
+// ── Roadmap & Integrated Dashboard (V0.5) ─────────────────────────────────
+
+export async function generateRoadmap(payload: import('@/types/api').GenerateRoadmapRequest): Promise<import('@/types/api').RoadmapDetail> {
+  return request<import('@/types/api').RoadmapDetail>(
+    '/api/v1/roadmaps',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true
+  )
+}
+
+export async function fetchRoadmaps(): Promise<import('@/types/api').RoadmapSummary[]> {
+  return request<import('@/types/api').RoadmapSummary[]>('/api/v1/roadmaps', { method: 'GET' }, true)
+}
+
+export async function fetchRoadmap(roadmapId: string): Promise<import('@/types/api').RoadmapDetail> {
+  return request<import('@/types/api').RoadmapDetail>(`/api/v1/roadmaps/${roadmapId}`, { method: 'GET' }, true)
+}
+
+export async function updateTaskStatus(
+  roadmapId: string,
+  itemId: string,
+  payload: import('@/types/api').UpdateTaskStatusRequest
+): Promise<import('@/types/api').RoadmapItem> {
+  return request<import('@/types/api').RoadmapItem>(
+    `/api/v1/roadmaps/${roadmapId}/items/${itemId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    true
+  )
+}
+
+export async function fetchLearningPrompt(
+  roadmapId: string,
+  skillId: string
+): Promise<import('@/types/api').LearningPromptResponse> {
+  return request<import('@/types/api').LearningPromptResponse>(
+    `/api/v1/roadmaps/${roadmapId}/prompts/${skillId}`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function regenerateRoadmap(roadmapId: string): Promise<import('@/types/api').RoadmapDetail> {
+  return request<import('@/types/api').RoadmapDetail>(
+    `/api/v1/roadmaps/${roadmapId}/regenerate`,
+    { method: 'POST' },
+    true
+  )
+}
+
+export async function fetchDashboard(): Promise<import('@/types/api').DashboardResponse> {
+  return request<import('@/types/api').DashboardResponse>('/api/v1/dashboard', { method: 'GET' }, true)
+}

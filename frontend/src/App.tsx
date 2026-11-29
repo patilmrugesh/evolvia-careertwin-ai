@@ -13,6 +13,9 @@ import { AssessmentRunnerPage } from '@/pages/AssessmentRunnerPage'
 import { AssessmentResultsPage } from '@/pages/AssessmentResultsPage'
 import { CareerIntelligencePage } from '@/pages/CareerIntelligencePage'
 import { SkillGapDetailPage } from '@/pages/SkillGapDetailPage'
+import { RoadmapPage } from '@/pages/RoadmapPage'
+import { RoadmapDetailPage } from '@/pages/RoadmapDetailPage'
+import { RoadmapHistoryPage } from '@/pages/RoadmapHistoryPage'
 import { HealthPage } from '@/pages/HealthPage'
 
 function App() {
@@ -87,6 +90,30 @@ function App() {
               element={
                 <ProtectedRoute>
                   <SkillGapDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/roadmap"
+              element={
+                <ProtectedRoute>
+                  <RoadmapPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/roadmap/history"
+              element={
+                <ProtectedRoute>
+                  <RoadmapHistoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/roadmap/:id"
+              element={
+                <ProtectedRoute>
+                  <RoadmapDetailPage />
                 </ProtectedRoute>
               }
             />

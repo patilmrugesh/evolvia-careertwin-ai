@@ -28,6 +28,7 @@ export function AppShell({ children }: AppShellProps) {
       { label: 'Dashboard', href: '/dashboard' },
       { label: 'Assessments', href: '/assessments' },
       { label: 'Career Match', href: '/careers' },
+      { label: 'Learning Roadmap', href: '/roadmap' },
       { label: 'Profile', href: '/profile' },
     ]
     : [{ label: 'Home', href: '/' }]
@@ -120,7 +121,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <footer className="border-t border-border py-5 bg-card/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Evolvia – CareerTwin AI · V0.4 Career Intelligence &amp; Skill Gaps</span>
+          <span>Evolvia – CareerTwin AI · V0.5 Personalized Learning &amp; Digital Twin</span>
           <Link to="/system" className="hover:text-foreground transition-colors">
             System Status
           </Link>

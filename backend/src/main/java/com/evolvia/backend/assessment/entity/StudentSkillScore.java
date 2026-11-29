@@ -1,0 +1,47 @@
+package com.evolvia.backend.assessment.entity;
+
+import com.evolvia.backend.career.entity.Skill;
+import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "student_skill_scores")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder
+public class StudentSkillScore {
+
+    @EmbeddedId
+    private StudentSkillScoreId id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @MapsId("attemptId")
+    @JoinColumn(name = "attempt_id", nullable = false)
+    private AssessmentAttempt attempt;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @MapsId("skillId")
+    @JoinColumn(name = "skill_id", nullable = false)
+    private Skill skill;
+
+    @Column(name = "score", nullable = false, precision = 5, scale = 2)
+    private BigDecimal score;
+
+    @Column(name = "question_count", nullable = false)
+    private Integer questionCount;
+}
+

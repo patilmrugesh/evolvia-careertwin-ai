@@ -88,7 +88,7 @@ public class RoadmapService {
     private final LearningPromptService learningPromptService;
 
     @Transactional
-    public RoadmapDetailResponse generateRoadmap(UUID userId, GenerateRoadmapRequest request) {
+    public GenerationOutcome generateRoadmapWithOutcome(UUID userId, GenerateRoadmapRequest request) {
         // Lock the existing User row to serialize concurrent initial roadmap creations for this student.
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found"));
@@ -99,17 +99,20 @@ public class RoadmapService {
         String preferredFormat = normalizeFormat(request.preferredFormat());
 
         Optional<Roadmap> existingActive = roadmapRepository.findActiveForUpdate(userId, role.getId(), RoadmapStatus.ACTIVE);
-        Map<TaskEquivalenceKey, LearningTaskStatus> equivalentCompletions = Map.of();
-        Map<UUID, Set<UUID>> previousResourcesBySkill = Map.of();
-        Set<UUID> previousGapSkillIds = Set.of();
-        GenerationBasis basis = GenerationBasis.INITIAL;
 
         if (existingActive.isPresent()) {
             Roadmap old = existingActive.get();
+            RoadmapDetailResponse existingDetail = buildDetailResponse(old, userId);
+            boolean sameConfig = Objects.equals(old.getWeeklyHours(), weeklyHours)
+                    && Objects.equals(old.getPreferredFormat(), preferredFormat);
+            if (sameConfig && !existingDetail.outdatedEvidence()) {
+                return new GenerationOutcome(existingDetail, false);
+            }
+
             List<RoadmapItem> oldItems = roadmapItemRepository.findDetailedByRoadmapIdOrderByPositionAsc(old.getId());
-            equivalentCompletions = extractCompletedEquivalenceMap(oldItems);
-            previousResourcesBySkill = extractResourcesBySkill(oldItems);
-            previousGapSkillIds = extractGapSkillIds(oldItems);
+            Map<TaskEquivalenceKey, LearningTaskStatus> equivalentCompletions = extractCompletedEquivalenceMap(oldItems);
+            Map<UUID, Set<UUID>> previousResourcesBySkill = extractResourcesBySkill(oldItems);
+            Set<UUID> previousGapSkillIds = extractGapSkillIds(oldItems);
             old.archive();
             roadmapRepository.saveAndFlush(old);
 
@@ -118,15 +121,22 @@ public class RoadmapService {
                     equivalentCompletions, previousResourcesBySkill, previousGapSkillIds
             );
             recordRevision(old, created, "REPLACED_BY_NEW_GENERATION");
-            return buildDetailResponse(created, userId);
+            return new GenerationOutcome(buildDetailResponse(created, userId), true);
         }
 
         Roadmap created = createAndPersistRoadmap(
-                user, role, weeklyHours, preferredFormat, basis,
-                equivalentCompletions, previousResourcesBySkill, previousGapSkillIds
+                user, role, weeklyHours, preferredFormat, GenerationBasis.INITIAL,
+                Map.of(), Map.of(), Set.of()
         );
-        return buildDetailResponse(created, userId);
+        return new GenerationOutcome(buildDetailResponse(created, userId), true);
     }
+
+    @Transactional
+    public RoadmapDetailResponse generateRoadmap(UUID userId, GenerateRoadmapRequest request) {
+        return generateRoadmapWithOutcome(userId, request).roadmap();
+    }
+
+    public record GenerationOutcome(RoadmapDetailResponse roadmap, boolean createdNew) {}
 
     @Transactional
     public RoadmapDetailResponse regenerateRoadmap(UUID userId, UUID roadmapId) {

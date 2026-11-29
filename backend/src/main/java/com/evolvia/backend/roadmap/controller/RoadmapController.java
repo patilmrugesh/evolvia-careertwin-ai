@@ -41,8 +41,9 @@ public class RoadmapController {
     public ResponseEntity<RoadmapDetailResponse> generateRoadmap(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody GenerateRoadmapRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(roadmapService.generateRoadmap(principal.userId(), request));
+        RoadmapService.GenerationOutcome outcome = roadmapService.generateRoadmapWithOutcome(principal.userId(), request);
+        HttpStatus status = outcome.createdNew() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(outcome.roadmap());
     }
 
     @GetMapping

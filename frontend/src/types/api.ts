@@ -1,14 +1,7 @@
 /**
  * Shared TypeScript types for Evolvia API contracts.
- * Mirrors the contracts documented in docs/API.md.
- *
- * Rules:
- * - Types are derived from API responses, never from database entities.
- * - All IDs are strings (UUID).
- * - All timestamps are ISO-8601 UTC strings.
+ * Mirrors docs/API.md.
  */
-
-// ── Health ────────────────────────────────────────────────────────────────
 
 export type HealthStatus = 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN'
 
@@ -16,7 +9,52 @@ export interface HealthResponse {
   status: HealthStatus
 }
 
-// ── Error ─────────────────────────────────────────────────────────────────
+export type Role = 'STUDENT' | 'TPO' | 'ADMIN'
+
+export interface RegisterRequest {
+  email: string
+  password: string
+}
+
+export interface RegisterResponse {
+  id: string
+  email: string
+  role: Role
+}
+
+export interface LoginRequest {
+  email: string
+  password: string
+}
+
+export interface LoginResponse {
+  accessToken: string
+  tokenType: string
+  expiresIn: number
+}
+
+export interface ProfileRequest {
+  fullName: string
+  college: string
+  branch: string
+  academicYear: number
+  interests: string[]
+  selfReportedSkills: string[]
+  goals: string
+}
+
+export interface ProfileResponse {
+  userId: string
+  fullName: string
+  college: string
+  branch: string
+  academicYear: number
+  interests: string[]
+  selfReportedSkills: string[]
+  goals: string
+  createdAt: string
+  updatedAt: string
+}
 
 export interface ApiErrorResponse {
   status: number
@@ -38,4 +76,3 @@ export class ApiError extends Error {
     this.fieldErrors = response.fieldErrors
   }
 }
-

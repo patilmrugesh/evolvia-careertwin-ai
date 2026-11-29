@@ -1,34 +1,42 @@
 import { type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/features/auth/useAuth'
+import { Button } from '@/components/ui/Button'
 
 interface AppShellProps {
   children: ReactNode
 }
 
 /**
- * Application shell – persistent navigation header + main content area.
- *
- * V0.1: Header with brand name and nav link to health status page.
- * Future milestones will add auth-aware navigation, profile menu,
- * and sidebar layout as features are implemented.
+ * Persistent SaaS application shell.
+ * Shows only implemented routes for V0.2 (no links to future-milestone pages).
  */
 export function AppShell({ children }: AppShellProps) {
   const location = useLocation()
+  const navigate = useNavigate()
+  const { isAuthenticated, profile, email, logout } = useAuth()
 
-  const navLinks = [
-    { label: 'System', href: '/' },
-  ]
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  const navLinks = isAuthenticated
+    ? [
+        { label: 'Dashboard', href: '/dashboard' },
+        { label: 'Profile Settings', href: '/profile' },
+      ]
+    : [{ label: 'Home', href: '/' }]
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {/* ── Header ─────────────────────────────────────────────────── */}
-      <header className="border-b border-border bg-card sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            {/* Brand */}
-            <Link to="/" className="flex items-center gap-2 group">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
+      <header className="border-b border-border bg-card/95 backdrop-blur-xs sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between gap-4">
+            <Link to={isAuthenticated ? '/dashboard' : '/'} className="flex items-center gap-2.5 group">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold text-sm">
                 E
               </div>
               <div className="flex flex-col leading-tight">
@@ -39,9 +47,8 @@ export function AppShell({ children }: AppShellProps) {
               </div>
             </Link>
 
-            {/* Nav */}
             <nav className="flex items-center gap-1">
-              {navLinks.map(link => (
+              {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   to={link.href}
@@ -57,30 +64,47 @@ export function AppShell({ children }: AppShellProps) {
               ))}
             </nav>
 
-            {/* V0.2: Auth buttons go here */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground px-2 py-1 rounded-full border border-border bg-muted">
-                v0.1 · Foundation
-              </span>
+              {isAuthenticated ? (
+                <>
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground px-2.5 py-1 rounded-md bg-muted">
+                    <User className="h-3.5 w-3.5" />
+                    {profile?.fullName ?? email}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={handleLogout}>
+                    <LogOut className="h-4 w-4" />
+                    <span className="hidden sm:inline">Sign out</span>
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Link to="/login">
+                    <Button variant="ghost" size="sm">
+                      Sign in
+                    </Button>
+                  </Link>
+                  <Link to="/register">
+                    <Button size="sm">Get started</Button>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
       </header>
 
-      {/* ── Main content ───────────────────────────────────────────── */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {children}
       </main>
 
-      {/* ── Footer ─────────────────────────────────────────────────── */}
-      <footer className="border-t border-border py-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-xs text-center text-muted-foreground">
-            Evolvia – CareerTwin AI · V0.1 Foundation
-          </p>
+      <footer className="border-t border-border py-5 bg-card/50">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Evolvia – CareerTwin AI · V0.2 Identity &amp; Profiling</span>
+          <Link to="/system" className="hover:text-foreground transition-colors">
+            System Status
+          </Link>
         </div>
       </footer>
     </div>
   )
 }
-

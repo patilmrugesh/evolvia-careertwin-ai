@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
+  ArrowRight,
   BookOpen,
+  ClipboardCheck,
   GraduationCap,
   Loader2,
   Pencil,
@@ -10,33 +12,35 @@ import {
   Target,
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/useAuth'
-import { fetchProfile } from '@/services/api'
-import { ApiError } from '@/types/api'
+import { fetchAssessmentHistory, fetchProfile } from '@/services/api'
+import { ApiError, type AssessmentHistoryItem } from '@/types/api'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 
 /**
- * Protected Student Dashboard (V0.2).
+ * Protected Student Dashboard (V0.3).
  *
- * Powered strictly by GET /api/v1/profile.
- * Displays real persisted profile data and honest empty states for
- * future milestones (no fake scores, no unimplemented nav links).
+ * Displays persisted profile (self-reported skills kept separate)
+ * and latest submitted assessment history (no fake career rankings
+ * or roadmaps—those arrive in V0.4/V0.5).
  */
 export function DashboardPage() {
   const navigate = useNavigate()
   const { email, profile, setProfile } = useAuth()
 
-  const [loading, setLoading] = useState(profile === null)
+  const [loading, setLoading] = useState(true)
+  const [history, setHistory] = useState<AssessmentHistoryItem[]>([])
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    fetchProfile()
-      .then((loaded) => {
+    Promise.all([fetchProfile(), fetchAssessmentHistory()])
+      .then(([loadedProfile, loadedHistory]) => {
         if (cancelled) return
-        setProfile(loaded)
+        setProfile(loadedProfile)
+        setHistory(loadedHistory)
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -45,7 +49,7 @@ export function DashboardPage() {
           navigate('/onboarding', { replace: true })
           return
         }
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to load your profile.')
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to load your dashboard.')
         setLoading(false)
       })
 
@@ -83,9 +87,10 @@ export function DashboardPage() {
     return null
   }
 
+  const latestSubmitted = history.find((item) => item.status === 'SUBMITTED') ?? null
+
   return (
     <div className="space-y-8">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -96,15 +101,23 @@ export function DashboardPage() {
             {new Date(profile.updatedAt).toLocaleDateString()}
           </p>
         </div>
-        <Link to="/profile">
-          <Button variant="outline">
-            <Pencil className="h-4 w-4" />
-            Edit Profile
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/assessments">
+            <Button>
+              <ClipboardCheck className="h-4 w-4" />
+              Take Assessment
+            </Button>
+          </Link>
+          <Link to="/profile">
+            <Button variant="outline">
+              <Pencil className="h-4 w-4" />
+              Edit Profile
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* Profile Cards */}
+      {/* Assessment-Validated Scores vs Self-Reported Skills */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -161,7 +174,7 @@ export function DashboardPage() {
             </div>
             <CardTitle>Declared Competencies</CardTitle>
             <CardDescription>
-              Self-reported skills are stored separately from verified assessment scores.
+              Kept strictly separate from server-graded assessment scores.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -183,17 +196,53 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Honest V0.2 Empty State for Upcoming Milestones */}
-      <Card className="border-dashed bg-muted/20">
-        <CardHeader>
-          <CardTitle className="text-base">CareerTwin Intelligence Pipeline</CardTitle>
-          <CardDescription>
-            Your profile is ready. Technical skill assessments, deterministic career matching, and
-            personalized learning roadmaps will activate in upcoming releases (V0.3 – V0.5).
-          </CardDescription>
+      {/* Latest Assessment-Validated Evidence */}
+      <Card>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <CardTitle className="text-base">Latest Assessment-Validated Skills</CardTitle>
+            <CardDescription>
+              {latestSubmitted
+                ? `${latestSubmitted.roleName} · Overall ${latestSubmitted.overallScore?.toFixed(1)}% (${latestSubmitted.correctCount}/${latestSubmitted.totalQuestions} correct)`
+                : 'No submitted technical assessment yet.'}
+            </CardDescription>
+          </div>
+          {latestSubmitted && (
+            <Link to={`/assessments/${latestSubmitted.attemptId}/results`}>
+              <Button variant="outline" size="sm">
+                View Results
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          )}
         </CardHeader>
+        <CardContent>
+          {latestSubmitted ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              {latestSubmitted.skillScores.map((s) => (
+                <div
+                  key={s.skillId}
+                  className="rounded-lg border border-border bg-muted/30 p-3 space-y-1"
+                >
+                  <p className="text-xs font-medium text-foreground truncate">{s.skillName}</p>
+                  <p className="text-lg font-semibold text-primary">{s.score.toFixed(0)}%</p>
+                  <p className="text-[11px] text-muted-foreground">{s.questionCount} questions</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-dashed border-border p-4 bg-muted/20">
+              <p className="text-sm text-muted-foreground">
+                Take a role-focused or comprehensive technical assessment to measure your baseline
+                skills.
+              </p>
+              <Link to="/assessments">
+                <Button size="sm">Start Assessment</Button>
+              </Link>
+            </div>
+          )}
+        </CardContent>
       </Card>
     </div>
   )
 }
-

@@ -8,6 +8,9 @@ import { LoginPage } from '@/pages/LoginPage'
 import { OnboardingPage } from '@/pages/OnboardingPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { ProfileSettingsPage } from '@/pages/ProfileSettingsPage'
+import { AssessmentsPage } from '@/pages/AssessmentsPage'
+import { AssessmentRunnerPage } from '@/pages/AssessmentRunnerPage'
+import { AssessmentResultsPage } from '@/pages/AssessmentResultsPage'
 import { HealthPage } from '@/pages/HealthPage'
 
 function App() {
@@ -42,6 +45,30 @@ function App() {
               element={
                 <ProtectedRoute>
                   <ProfileSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments"
+              element={
+                <ProtectedRoute>
+                  <AssessmentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/:attemptId"
+              element={
+                <ProtectedRoute>
+                  <AssessmentRunnerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/:attemptId/results"
+              element={
+                <ProtectedRoute>
+                  <AssessmentResultsPage />
                 </ProtectedRoute>
               }
             />

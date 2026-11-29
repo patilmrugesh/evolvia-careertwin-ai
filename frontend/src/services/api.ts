@@ -5,13 +5,15 @@
  * - The JWT access token is held strictly in module memory (never localStorage
  *   or sessionStorage) to eliminate XSS token-exfiltration via Web Storage.
  * - Page refresh clears the in-memory token and requires signing in again.
- * - An unauthorized handler can be registered so expired tokens (401 on
- *   protected routes) automatically reset auth state.
  */
 
 import {
   ApiError,
   type ApiErrorResponse,
+  type AssessmentAttempt,
+  type AssessmentHistoryItem,
+  type AssessmentResult,
+  type CareerRole,
   type HealthResponse,
   type LoginRequest,
   type LoginResponse,
@@ -19,6 +21,7 @@ import {
   type ProfileResponse,
   type RegisterRequest,
   type RegisterResponse,
+  type SubmitAssessmentRequest,
 } from '@/types/api'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -118,4 +121,50 @@ export async function saveProfile(payload: ProfileRequest): Promise<ProfileRespo
     },
     true
   )
+}
+
+// ── Careers & Assessments (V0.3) ──────────────────────────────────────────
+
+export async function fetchCareers(): Promise<CareerRole[]> {
+  return request<CareerRole[]>('/api/v1/careers', { method: 'GET' }, true)
+}
+
+export async function startAssessment(roleId: string | null): Promise<AssessmentAttempt> {
+  return request<AssessmentAttempt>(
+    '/api/v1/assessments/start',
+    {
+      method: 'POST',
+      body: JSON.stringify({ roleId }),
+    },
+    true
+  )
+}
+
+export async function fetchAssessmentAttempt(attemptId: string): Promise<AssessmentAttempt> {
+  return request<AssessmentAttempt>(`/api/v1/assessments/${attemptId}`, { method: 'GET' }, true)
+}
+
+export async function submitAssessment(
+  payload: SubmitAssessmentRequest
+): Promise<AssessmentResult> {
+  return request<AssessmentResult>(
+    '/api/v1/assessments/submit',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true
+  )
+}
+
+export async function fetchAssessmentResults(attemptId: string): Promise<AssessmentResult> {
+  return request<AssessmentResult>(
+    `/api/v1/assessments/${attemptId}/results`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function fetchAssessmentHistory(): Promise<AssessmentHistoryItem[]> {
+  return request<AssessmentHistoryItem[]>('/api/v1/assessments', { method: 'GET' }, true)
 }

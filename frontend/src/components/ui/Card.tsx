@@ -13,8 +13,8 @@ export function CardHeader({ children, className }: { children: ReactNode; class
   return <div className={cn('p-6 pb-3 space-y-1', className)}>{children}</div>
 }
 
-export function CardTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn('text-lg font-semibold tracking-tight text-foreground', className)}>{children}</h2>
+export function CardTitle({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
+  return <h2 id={id} className={cn('text-lg font-semibold tracking-tight text-foreground', className)}>{children}</h2>
 }
 
 export function CardDescription({ children, className }: { children: ReactNode; className?: string }) {

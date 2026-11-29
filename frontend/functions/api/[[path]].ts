@@ -2,7 +2,7 @@ interface Env {
   BACKEND_ORIGIN: string;
 }
 
-const UPSTREAM_TIMEOUT_MS = 28_000;
+const UPSTREAM_TIMEOUT_MS = 55_000;
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const { request, env } = context;

@@ -1,5 +1,9 @@
 # Production profile – strict fail-fast configuration (no hardcoded defaults for secrets or DB).
 spring:
+  flyway:
+    url: ${FLYWAY_DB_URL:${DB_URL}}
+    user: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   datasource:
     hikari:
       maximum-pool-size: 5

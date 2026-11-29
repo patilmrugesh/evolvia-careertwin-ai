@@ -11,6 +11,8 @@ services:
         value: prod
       - key: DB_URL
         sync: false
+      - key: FLYWAY_DB_URL
+        sync: false
       - key: DB_USERNAME
         sync: false
       - key: DB_PASSWORD

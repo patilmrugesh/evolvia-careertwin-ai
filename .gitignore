@@ -48,4 +48,4 @@ pnpm-debug.log*
 
 # ── Docker local overrides ────────────────────────────────────
 docker-compose.override.yml
-
+secret.md

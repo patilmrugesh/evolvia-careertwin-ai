@@ -122,7 +122,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <footer className="border-t border-border py-5 bg-card/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Evolvia – CareerTwin AI · V1.0</span>
+          <span>Evolvia – CareerTwin AI · V1.1</span>
           <Link to="/system" className="hover:text-foreground transition-colors">
             System Status
           </Link>

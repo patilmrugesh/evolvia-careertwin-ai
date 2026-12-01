@@ -1,9 +1,10 @@
 # Testing & Verification Report (V0.9)
 
 ## 1. Automated Test Suite
-- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **48/48 passing** (0 failures, 0 errors, 0 skipped):
+- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **53/53 passing** (0 failures, 0 errors, 0 skipped):
   - `AuthControllerTest` (7): Registration, `STUDENT`-only enforcement, login, invalid creds.
-  - `SecurityHardeningAndRefreshTest` (4): `HttpOnly` refresh cookie, single-use rotation, family-wide reuse detection, explicit CSRF header/Origin/`Sec-Fetch-Site` rejection (`403`), logout revocation, security headers, `429` rate limiting.
+  - `SecurityHardeningAndRefreshTest` (5): `HttpOnly` refresh cookie, single-use rotation, family-wide reuse detection, explicit CSRF header/Origin/`Sec-Fetch-Site` rejection (`403`), logout revocation, security headers, `429` rate limiting, and forged `X-Forwarded-For` non-bypass.
+  - `RateLimitingFilterTest` (4): Forged single/multi-hop `X-Forwarded-For` resistance, per-account isolation & 60s window expiration, global auth burst limit, bounded `< 10,000` bucket storage, and request body preservation.
   - `ProfileControllerTest` (4): 404 before onboarding, CRUD, cross-user isolation.
   - `AssessmentControllerTest` (8): Start, no answer-key leakage, server scoring, concurrent/duplicate submission protection, history.
   - `CareerIntelligenceControllerTest` (5): 60% coverage threshold, recommendations, skill gaps, isolation.

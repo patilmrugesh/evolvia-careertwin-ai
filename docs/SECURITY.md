@@ -14,11 +14,14 @@
   - Cookie-authenticated endpoints (`POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) enforce: (1) `SameSite=Lax` + same-origin Cloudflare Pages Functions proxy (`Cache-Control: no-store`, allowlisted `/api/v1/` + `/actuator/health` paths), (2) `Sec-Fetch-Site != cross-site` (`403 CSRF_REJECTED`), (3) `Origin` must match `CORS_ALLOWED_ORIGINS` if present (`403`), and (4) required `X-Requested-With: XMLHttpRequest` header (`403 CSRF_HEADER_MISSING`, blocking cross-site `<form>` submissions).
 
 ## 3. Rate Limiting ([RateLimitingFilter.java](file:///Volumes/study/Projects/evolvia/backend/src/main/java/com/evolvia/backend/config/RateLimitingFilter.java))
-- Fixed-window 60-second buckets returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`:
-  - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`: `20 req/min` per IP (`request.getRemoteAddr()`).
+- Fixed-window 60-second layered buckets returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After`:
+  - `POST /api/v1/auth/register`, `POST /api/v1/auth/login` (layered defense):
+    1. **Per-IP**: `20 req/min` via `request.getRemoteAddr()` (with `server.forward-headers-strategy: native` Tomcat `RemoteIpValve` and client forwarding headers stripped in Cloudflare Pages Functions).
+    2. **Per-Account**: `10 req/min` keyed by `SHA-256` of normalized `email` (never logging raw emails; auto-expires in 60s so legitimate students cannot be permanently locked out).
+    3. **Global Auth Burst**: `120 req/min` across all auth traffic to protect the 512 MB instance and database from distributed attacks.
   - `POST /api/v1/auth/refresh`: `30 req/min` per IP.
   - `POST /api/v1/assessments/{start,submit}`, `POST /api/v1/roadmaps`, `POST /api/v1/roadmaps/*/regenerate`: `30 req/min` per authenticated `userId` (or IP).
-- **Proxy boundary & bounded storage**: Never trusts unverified client `X-Forwarded-For` directly; uses `server.forward-headers-strategy: native` (Tomcat `RemoteIpValve`, walking right-to-left only across internal proxy hops) behind Render's TLS proxy rather than `framework`'s `ForwardedHeaderFilter`. Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation.
+- **Proxy boundary & bounded storage**: Never reads client-supplied `X-Forwarded-For` directly in `RateLimitingFilter`; `FilterRegistrationBean` disables duplicate servlet-container registration so the filter runs once inside `SecurityFilterChain`. Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation.
 
 ## 4. Security Headers & Hardening
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.

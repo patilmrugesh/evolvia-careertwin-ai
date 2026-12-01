@@ -50,7 +50,7 @@ export function AppShell({ children }: AppShellProps) {
               </div>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
+            <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
@@ -95,7 +95,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           {isAuthenticated && (
-            <nav aria-label="Mobile navigation" className="flex md:hidden flex-wrap items-center gap-1 pb-2.5">
+            <nav aria-label="Mobile navigation" className="flex lg:hidden flex-wrap items-center gap-1 pb-2.5">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}

@@ -30,5 +30,7 @@ app:
     expiry-seconds: 1800
   rate-limit:
     auth-per-minute: 100
+    auth-account-per-minute: 100
+    auth-global-per-minute: 500
     action-per-minute: 100
 

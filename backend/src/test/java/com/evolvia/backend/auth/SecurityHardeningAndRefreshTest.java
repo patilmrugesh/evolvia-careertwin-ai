@@ -198,6 +198,31 @@ class SecurityHardeningAndRefreshTest {
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("Forged X-Forwarded-For headers do not bypass login rate limiting")
+    void forgedForwardedForDoesNotBypassLoginRateLimit() throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "email", "forged-xff@evolvia.dev",
+                "password", "WrongPassword123!"
+        ));
+
+        for (int i = 0; i < authLimit; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .header("X-Forwarded-For", "198.51.100." + (i + 1) + ", 203.0.113." + (i + 1))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("X-Forwarded-For", "192.0.2.250")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMIT_EXCEEDED"));
+    }
+
     private void registerStudent(String email) throws Exception {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,7 +1,7 @@
 # Changelog
 
-## [Unreleased] - V1.0
-### Added & Fixed (V1.0 – Final Production Verification & Release)
+## [1.0.0] - 2026-12-02
+### Released (V1.0.0 – Cloud-Deployed Career Intelligence MVP)
 - **Cold-Start UX & Session Resilience (`api.ts`, `AuthProvider.tsx`, `ProtectedRoute.tsx`)**:
   - Added bounded backoff retries (2 retries: `1500ms`, `3000ms`) strictly for safe/idempotent `GET`/`HEAD`/`OPTIONS` requests on transient `502`/`503`/`504` or fast network failures.
   - Kept non-idempotent write operations (`POST`/`PUT`/`PATCH`/`DELETE`) single-attempt (never blindly retried) while surfacing `"Evolvia is waking up. Our server may take a minute to start. Please try again shortly."` and preserving form/assessment state.

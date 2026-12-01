@@ -12,8 +12,10 @@
 - **Security Hardening (`RateLimitingFilter.java`, `SecurityConfig.java`, `application-prod.yml`, `functions/api/[[path]].ts`)**:
   - Added layered auth rate limiting on `POST /api/v1/auth/{login,register}`: per-IP (`20/min`), per-normalized-account SHA-256 (`10/min`, 60s auto-expiring window), and global auth burst (`120/min`) so forged `X-Forwarded-For` headers or rotating IPs cannot bypass `429 RATE_LIMIT_EXCEEDED` + `Retry-After`.
   - Stripped client-supplied forwarding headers (`x-forwarded-for`, `forwarded`, `x-real-ip`, `true-client-ip`) in Cloudflare Pages Functions proxy, disabled duplicate servlet filter registration via `FilterRegistrationBean`, and switched `server.forward-headers-strategy` to `native` (`RemoteIpValve`).
+- **Timestamp Precision Fix (`StudentProfile.java`)**:
+  - Truncated `Instant.now()` to `ChronoUnit.MICROS` in `@PrePersist`/`@PreUpdate` so in-memory `createdAt`/`updatedAt` match database `TIMESTAMPTZ(6)` precision on Linux nanosecond clocks, resolving the 1-microsecond `ProfileControllerTest` flake on CI (`5364d5d`).
 - **Automated Tests & CI**:
-  - Added `RateLimitingFilterTest` (4 tests) and `SecurityHardeningAndRefreshTest#forgedForwardedForDoesNotBypassLoginRateLimit` (**53/53** backend tests passing).
+  - Added `RateLimitingFilterTest` (4 tests) and `SecurityHardeningAndRefreshTest#forgedForwardedForDoesNotBypassLoginRateLimit` (**53/53** backend tests passing; GitHub Actions run `46737332215` green).
   - Added `frontend/tests/api-cold-start.test.ts` (**4/4** passing via `node --test`), wired `"test"` script in `frontend/package.json`, and integrated into `.github/workflows/ci.yml` (`Node 24`); `oxlint` 0 warnings/errors; `vite build` clean.
   - Adjusted `AppShell.tsx` desktop nav breakpoint from `md` (`768px`) to `lg` (`1024px`) to prevent horizontal header overflow on `768px` tablet viewports.
 

@@ -1,7 +1,7 @@
 # Testing & Verification Report (V0.9)
 
 ## 1. Automated Test Suite
-- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **53/53 passing** (0 failures, 0 errors, 0 skipped):
+- **Backend (`./mvnw verify -Dspring.profiles.active=test`)**: **53/53 passing** (0 failures, 0 errors, 0 skipped), verified locally on macOS, inside Linux `eclipse-temurin:21-jdk-jammy` (5x repeated `ProfileControllerTest` + reverse/random order), and on GitHub Actions CI (`46737332215` on `5364d5d`):
   - `AuthControllerTest` (7): Registration, `STUDENT`-only enforcement, login, invalid creds.
   - `SecurityHardeningAndRefreshTest` (5): `HttpOnly` refresh cookie, single-use rotation, family-wide reuse detection, explicit CSRF header/Origin/`Sec-Fetch-Site` rejection (`403`), logout revocation, security headers, `429` rate limiting, and forged `X-Forwarded-For` non-bypass.
   - `RateLimitingFilterTest` (4): Forged single/multi-hop `X-Forwarded-For` resistance, per-account isolation & 60s window expiration, global auth burst limit, bounded `< 10,000` bucket storage, and request body preservation.
@@ -25,5 +25,6 @@
 - **PostgreSQL 16 Concurrency Verification**: 4 simultaneous identical `POST /api/v1/roadmaps` requests (`[201,200,200,200]`, 1 distinct ID, 1 `ACTIVE`, 0 `ARCHIVED`, 1 total history), 4 simultaneous `PATCH`es (`[200,200,200,200]`), 3 simultaneous regenerations (`[409,409,201]`, 1 `ACTIVE`), 2 simultaneous refresh rotations (`[200,401]`, zero `500`s).
 - **Container Scan (`docker scout quickview`)**: `evolvia-backend:v1.0-cand` (`2C 0H 52M 8L`, 0C/0H base image `eclipse-temurin:21-jre-jammy`); `evolvia-frontend:v1.0-cand` (`1C 1H 0M 0L`, `nginx:alpine-slim` local fallback).
 - **PostgreSQL 16 Backup & Restore Drill**: `pg_dump -Fc` + `pg_restore` into disposable `evolvia_restore_test` verified `10` skills, `3` roles, `60` questions, `32` resources, `13` student profiles, `13` submitted attempts, `78` skill scores, `12` active roadmaps, `7` archived roadmaps, `7` revisions.
-- **Resource URL Audit**: 32/32 URLs in `V5` checked (29 HTTP `200`, 3 Cloudflare `403` to `curl`, 0 `404`/`5xx`).
+- **Live Production Rate-Limiting Verification (Render + Cloudflare Pages)**: Bounded 12-request `POST /api/v1/auth/login` probes with rotating forged `X-Forwarded-For` headers returned `[10 × 401, 2 × 429]` with `Retry-After` (`54s` direct Render, `58s` Pages proxy) and `RATE_LIMIT_EXCEEDED`, while a separate student email returned `401` (unblocked).
+- **Neon Production Database Verification**: Manually verified by user in Neon SQL Editor (all 7 Flyway migrations, `10` skills, `3` roles, `60` questions, `32` resources, zero duplicate active roadmaps).
 

@@ -21,7 +21,8 @@
     3. **Global Auth Burst**: `120 req/min` across all auth traffic to protect the 512 MB instance and database from distributed attacks.
   - `POST /api/v1/auth/refresh`: `30 req/min` per IP.
   - `POST /api/v1/assessments/{start,submit}`, `POST /api/v1/roadmaps`, `POST /api/v1/roadmaps/*/regenerate`: `30 req/min` per authenticated `userId` (or IP).
-- **Proxy boundary & bounded storage**: Never reads client-supplied `X-Forwarded-For` directly in `RateLimitingFilter`; `FilterRegistrationBean` disables duplicate servlet-container registration so the filter runs once inside `SecurityFilterChain`. Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation.
+- **Proxy boundary & bounded storage**: Never reads client-supplied `X-Forwarded-For` directly in `RateLimitingFilter`; `FilterRegistrationBean` disables duplicate servlet-container registration so the filter runs once inside `SecurityFilterChain`, and `frontend/functions/api/[[path]].ts` strips client-supplied forwarding headers (`x-forwarded-for`, `forwarded`, `x-real-ip`, `true-client-ip`). Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation. Verified in production against both direct Render and Cloudflare Pages with rotating forged `X-Forwarded-For` headers (`10 × 401`, `2 × 429` + `Retry-After`).
+- **Pending Manual Remediation**: `JWT_SECRET` rotation in Render and active refresh-token revocation in Neon SQL Editor remain pending explicit user execution/confirmation.
 
 ## 4. Security Headers & Hardening
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.

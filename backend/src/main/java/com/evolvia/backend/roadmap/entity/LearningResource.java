@@ -1,6 +1,8 @@
 package com.evolvia.backend.roadmap.entity;
 
 import com.evolvia.backend.career.entity.Skill;
+import com.evolvia.backend.taxonomy.entity.SkillSubtopic;
+import com.evolvia.backend.taxonomy.entity.SkillTopic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,6 +37,14 @@ public class LearningResource {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "skill_id", nullable = false, updatable = false)
     private Skill skill;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id", updatable = false)
+    private SkillTopic topic;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subtopic_id", updatable = false)
+    private SkillSubtopic subtopic;
 
     @Column(name = "title", nullable = false, length = 300)
     private String title;

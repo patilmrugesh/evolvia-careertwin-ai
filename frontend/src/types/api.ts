@@ -369,6 +369,126 @@ export interface ApiErrorResponse {
   isTransient?: boolean
 }
 
+// ── Skill Taxonomy & Prerequisite DAG (V1.1) ─────────────────────────────
+
+export type ConceptType = 'SKILL' | 'TOPIC' | 'SUBTOPIC'
+export type PrerequisiteStrength = 'REQUIRED' | 'RECOMMENDED'
+
+export interface PrerequisiteNode {
+  id: string
+  conceptType: ConceptType
+  slug: string
+  name: string
+  strength: PrerequisiteStrength
+  rationale: string
+}
+
+export interface TaxonomyLearningResource {
+  id: string
+  title: string
+  provider: string
+  resourceType: string
+  url: string
+  difficulty: string
+  estimatedMinutes: number
+  learningObjective: string
+  topicId: string | null
+  subtopicId: string | null
+}
+
+export interface SubtopicSummary {
+  id: string
+  skillId: string
+  topicId: string
+  slug: string
+  name: string
+  description: string
+  learningObjective: string
+  difficulty: string
+  displayOrder: number
+  questionCount: number
+  masteryStatus: string
+  prerequisites: PrerequisiteNode[]
+}
+
+export interface TopicSummary {
+  id: string
+  skillId: string
+  slug: string
+  name: string
+  description: string
+  learningObjective: string
+  difficulty: string
+  displayOrder: number
+  questionCount: number
+  masteryStatus: string
+  prerequisites: PrerequisiteNode[]
+  subtopics: SubtopicSummary[]
+  resources: TaxonomyLearningResource[]
+}
+
+export interface SkillSummary {
+  id: string
+  name: string
+  category: string
+  topicCount: number
+  subtopicCount: number
+  questionCount: number
+  resourceCount: number
+  evidenceStatus: EvidenceStatus
+  score: number | null
+  prerequisites: PrerequisiteNode[]
+}
+
+export interface SkillTaxonomy {
+  id: string
+  name: string
+  category: string
+  evidenceStatus: EvidenceStatus
+  score: number | null
+  questionCount: number
+  prerequisites: PrerequisiteNode[]
+  topics: TopicSummary[]
+  skillLevelResources: TaxonomyLearningResource[]
+}
+
+export interface TopicDetail {
+  id: string
+  skillId: string
+  skillName: string
+  slug: string
+  name: string
+  description: string
+  learningObjective: string
+  difficulty: string
+  displayOrder: number
+  questionCount: number
+  masteryStatus: string
+  prerequisites: PrerequisiteNode[]
+  unlocks: PrerequisiteNode[]
+  subtopics: SubtopicSummary[]
+  resources: TaxonomyLearningResource[]
+}
+
+export interface SubtopicDetail {
+  id: string
+  skillId: string
+  skillName: string
+  topicId: string
+  topicName: string
+  slug: string
+  name: string
+  description: string
+  learningObjective: string
+  difficulty: string
+  displayOrder: number
+  questionCount: number
+  masteryStatus: string
+  prerequisites: PrerequisiteNode[]
+  unlocks: PrerequisiteNode[]
+  resources: TaxonomyLearningResource[]
+}
+
 export class ApiError extends Error {
   public readonly status: number
   public readonly code: string

@@ -2,7 +2,7 @@ name: Evolvia CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'release/**']
   pull_request:
     branches: [master]
 
@@ -44,9 +44,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Cold-start unit tests
+      - name: Frontend unit tests
         working-directory: frontend
-        run: node --test tests/api-cold-start.test.ts
+        run: npm test
 
       - name: Lint
         working-directory: frontend

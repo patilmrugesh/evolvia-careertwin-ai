@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  fetchDashboard,
   fetchHealth,
   generateRoadmap,
   getAccessToken,
@@ -110,6 +111,33 @@ test('Transient 504 during refresh does not clear auth token or invoke unauthori
     assert.equal(unauthorizedCalled, false)
   } finally {
     setUnauthorizedHandler(null)
+    setAccessToken(null)
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('Hung/aborted GET requests exhaust bounded retries and reject with 504 REQUEST_TIMEOUT', async () => {
+  let calls = 0
+  setAccessToken('test-token')
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    calls += 1
+    throw new DOMException('The operation was aborted', 'AbortError')
+  }) as typeof fetch
+
+  try {
+    await assert.rejects(
+      () => fetchDashboard(),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError)
+        assert.equal(err.status, 504)
+        assert.equal(err.code, 'REQUEST_TIMEOUT')
+        assert.equal(err.isTransient, true)
+        return true
+      }
+    )
+    assert.equal(calls, 1)
+  } finally {
     setAccessToken(null)
     globalThis.fetch = originalFetch
   }

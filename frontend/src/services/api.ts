@@ -416,3 +416,21 @@ export async function regenerateRoadmap(roadmapId: string): Promise<import('@/ty
 export async function fetchDashboard(): Promise<import('@/types/api').DashboardResponse> {
   return request<import('@/types/api').DashboardResponse>('/api/v1/dashboard', { method: 'GET' }, true)
 }
+
+// ── Skill Taxonomy & Prerequisite DAG (V1.1) ─────────────────────────────
+
+export async function fetchSkills(): Promise<import('@/types/api').SkillSummary[]> {
+  return request<import('@/types/api').SkillSummary[]>('/api/v1/skills', { method: 'GET' }, true)
+}
+
+export async function fetchSkillTaxonomy(skillId: string): Promise<import('@/types/api').SkillTaxonomy> {
+  return request<import('@/types/api').SkillTaxonomy>(`/api/v1/skills/${skillId}/taxonomy`, { method: 'GET' }, true)
+}
+
+export async function fetchTopicDetail(topicId: string): Promise<import('@/types/api').TopicDetail> {
+  return request<import('@/types/api').TopicDetail>(`/api/v1/taxonomy/topics/${topicId}`, { method: 'GET' }, true)
+}
+
+export async function fetchSubtopicDetail(subtopicId: string): Promise<import('@/types/api').SubtopicDetail> {
+  return request<import('@/types/api').SubtopicDetail>(`/api/v1/taxonomy/subtopics/${subtopicId}`, { method: 'GET' }, true)
+}

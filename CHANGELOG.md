@@ -11,8 +11,9 @@
   - Updated `AppShell.tsx` footer to `V1.0`, `LandingPage.tsx` copy to reflect implemented V1.0 capabilities, `HealthPage.tsx` to environment-agnostic `System Services`, and removed outdated `LoginPage.tsx` in-memory refresh warning.
 - **Security Hardening (`application-prod.yml`)**:
   - Switched `server.forward-headers-strategy` from `framework` (`ForwardedHeaderFilter`) to `native` (Tomcat `RemoteIpValve`) so `X-Forwarded-For` is walked right-to-left only through internal proxy hops.
-- **Automated Tests**:
-  - Added `frontend/tests/api-cold-start.test.ts` (4/4 passing via `node --test`); backend suite `48/48` passing; `oxlint` 0 warnings/errors; `vite build` clean.
+- **Automated Tests & CI**:
+  - Added `frontend/tests/api-cold-start.test.ts` (4/4 passing via `node --test`), wired `"test"` script in `frontend/package.json`, and integrated into `.github/workflows/ci.yml` (`Node 24`); backend suite `48/48` passing; `oxlint` 0 warnings/errors; `vite build` clean.
+  - Adjusted `AppShell.tsx` desktop nav breakpoint from `md` (`768px`) to `lg` (`1024px`) to prevent horizontal header overflow on `768px` tablet viewports.
 
 ## [0.9.0] - 2026-11-30
 ### Added (V0.9 – Production Readiness & Zero-Cost Deployment Prep)

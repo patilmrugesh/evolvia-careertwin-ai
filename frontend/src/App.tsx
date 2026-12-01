@@ -15,6 +15,8 @@ import { CareerIntelligencePage } from '@/pages/CareerIntelligencePage'
 import { SkillGapDetailPage } from '@/pages/SkillGapDetailPage'
 import { RoadmapPage } from '@/pages/RoadmapPage'
 import { RoadmapDetailPage } from '@/pages/RoadmapDetailPage'
+import { SkillExplorerPage } from '@/pages/SkillExplorerPage'
+import { SkillDetailPage } from '@/pages/SkillDetailPage'
 import { RoadmapHistoryPage } from '@/pages/RoadmapHistoryPage'
 import { HealthPage } from '@/pages/HealthPage'
 
@@ -98,6 +100,22 @@ function App() {
               element={
                 <ProtectedRoute>
                   <RoadmapPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/skills"
+              element={
+                <ProtectedRoute>
+                  <SkillExplorerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/skills/:skillId"
+              element={
+                <ProtectedRoute>
+                  <SkillDetailPage />
                 </ProtectedRoute>
               }
             />

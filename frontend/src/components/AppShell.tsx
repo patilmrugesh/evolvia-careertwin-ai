@@ -26,6 +26,7 @@ export function AppShell({ children }: AppShellProps) {
   const navLinks = isAuthenticated
     ? [
       { label: 'Dashboard', href: '/dashboard' },
+      { label: 'Skill Explorer', href: '/skills' },
       { label: 'Assessments', href: '/assessments' },
       { label: 'Career Match', href: '/careers' },
       { label: 'Learning Roadmap', href: '/roadmap' },

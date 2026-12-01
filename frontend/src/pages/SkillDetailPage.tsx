@@ -87,7 +87,10 @@ export function SkillDetailPage() {
     )
   }
 
-  if (loading) {
+  const effectiveLoading = Boolean(skillId) && loading
+  const effectiveError = !skillId ? 'Skill identifier is missing.' : errorMessage
+
+  if (effectiveLoading) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -96,7 +99,7 @@ export function SkillDetailPage() {
     )
   }
 
-  if (errorMessage || !taxonomy) {
+  if (effectiveError || !taxonomy) {
     return (
       <Card className="mx-auto max-w-xl border-destructive/30">
         <CardHeader>
@@ -104,7 +107,7 @@ export function SkillDetailPage() {
             <AlertCircle className="h-5 w-5" />
             Unable to Load Skill Details
           </CardTitle>
-          <CardDescription>{errorMessage || 'Skill not found.'}</CardDescription>
+          <CardDescription>{effectiveError || 'Skill not found.'}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <Button type="button" onClick={handleRetry}>

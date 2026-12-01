@@ -20,7 +20,7 @@ spring:
         format_sql: false
 
 server:
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
   error:
     include-stacktrace: never
     include-message: never

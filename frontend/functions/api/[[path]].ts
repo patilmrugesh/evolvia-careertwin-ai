@@ -27,6 +27,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const headers = new Headers(request.headers);
   headers.delete('host');
   headers.delete('x-forwarded-host');
+  headers.delete('x-forwarded-for');
+  headers.delete('forwarded');
+  headers.delete('x-real-ip');
+  headers.delete('true-client-ip');
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);

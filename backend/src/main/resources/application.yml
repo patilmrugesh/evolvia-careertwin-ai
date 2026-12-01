@@ -89,5 +89,7 @@ app:
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:20}
+    auth-account-per-minute: ${RATE_LIMIT_AUTH_ACCOUNT_PER_MINUTE:10}
+    auth-global-per-minute: ${RATE_LIMIT_AUTH_GLOBAL_PER_MINUTE:120}
     action-per-minute: ${RATE_LIMIT_ACTION_PER_MINUTE:30}
 

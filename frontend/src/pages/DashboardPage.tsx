@@ -28,6 +28,13 @@ export function DashboardPage() {
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [retryTick, setRetryTick] = useState(0)
+
+  function handleRetry() {
+    setLoading(true)
+    setError(null)
+    setRetryTick((t) => t + 1)
+  }
 
   useEffect(() => {
     let active = true
@@ -44,7 +51,7 @@ export function DashboardPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [retryTick])
 
   if (loading) {
     return <Card className="p-6 text-sm text-muted-foreground">Loading your Career Digital Twin dashboard...</Card>
@@ -52,9 +59,14 @@ export function DashboardPage() {
 
   if (error || !dashboard) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
-        {error ?? 'Dashboard unavailable'}
-      </div>
+      <Card className="p-6 border-destructive/30 bg-destructive/5">
+        <div className="space-y-3" role="alert">
+          <p className="text-sm text-destructive">{error ?? 'Dashboard unavailable'}</p>
+          <Button size="sm" variant="outline" onClick={handleRetry}>
+            Try again
+          </Button>
+        </div>
+      </Card>
     )
   }
 

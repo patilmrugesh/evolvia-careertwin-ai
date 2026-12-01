@@ -24,12 +24,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState<string | null>(null)
   const [profile, setProfile] = useState<ProfileResponse | null>(null)
   const [isRestoring, setIsRestoring] = useState<boolean>(true)
+  const [restoreTransientError, setRestoreTransientError] = useState<boolean>(false)
+  const [restoreTick, setRestoreTick] = useState<number>(0)
 
   const clearLocalSession = useCallback(() => {
     setAccessToken(null)
     setToken(null)
     setEmail(null)
     setProfile(null)
+    setRestoreTransientError(false)
   }, [])
 
   const logout = useCallback(() => {
@@ -80,11 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const retryRestore = useCallback(async () => {
+    setIsRestoring(true)
+    setRestoreTransientError(false)
+    setRestoreTick((t) => t + 1)
+  }, [])
+
   useEffect(() => {
     let active = true
     refreshAccessToken()
-      .then(async ({ session }) => {
-        if (!active || !session) return
+      .then(async ({ session, transientFailure }) => {
+        if (!active) return
+        if (!session) {
+          if (transientFailure) {
+            setRestoreTransientError(true)
+          }
+          return
+        }
         setToken(session.accessToken)
         setEmail(session.email ?? null)
         try {
@@ -99,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [refreshProfile])
+  }, [refreshProfile, restoreTick])
 
   const login = useCallback(
     async (userEmail: string, password: string): Promise<{ hasProfile: boolean }> => {
@@ -107,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(res.accessToken)
       setToken(res.accessToken)
       setEmail(res.email ?? userEmail.trim().toLowerCase())
+      setRestoreTransientError(false)
 
       const loaded = await refreshProfile()
       return { hasProfile: loaded !== null }
@@ -119,6 +135,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         isAuthenticated: token !== null,
         isRestoring,
+        restoreTransientError,
+        retryRestore,
         email,
         profile,
         login,

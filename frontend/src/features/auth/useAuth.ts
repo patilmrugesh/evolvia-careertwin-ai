@@ -4,6 +4,8 @@ import { type ProfileResponse } from '@/types/api'
 export interface AuthContextValue {
   isAuthenticated: boolean
   isRestoring: boolean
+  restoreTransientError: boolean
+  retryRestore: () => Promise<void>
   email: string | null
   profile: ProfileResponse | null
   login: (email: string, password: string) => Promise<{ hasProfile: boolean }>

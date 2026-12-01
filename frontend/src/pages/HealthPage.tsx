@@ -129,14 +129,8 @@ export function HealthPage() {
                 Unreachable
               </p>
               <p className="text-sm text-muted-foreground">
-                Could not connect to the backend API. Make sure the Spring Boot
-                server is running on port 8080.
+                {errorMessage ?? 'Evolvia is waking up. Our server may take a minute to start. Please try again shortly.'}
               </p>
-              {errorMessage && (
-                <p className="text-xs font-mono bg-destructive/10 text-destructive rounded px-2 py-1 mt-2">
-                  {errorMessage}
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -161,13 +155,13 @@ export function HealthPage() {
       {/* ── Info panel ────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          V0.1 Services
+          System Services
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { label: 'API Server', value: 'localhost:8080', note: 'Spring Boot 3.4.x' },
-            { label: 'Database', value: 'localhost:5432', note: 'PostgreSQL 16 (Docker)' },
-            { label: 'Frontend', value: 'localhost:5173', note: 'React + Vite' },
+            { label: 'API Server', value: '/api/v1/*', note: 'Spring Boot 3.5 (Java 21)' },
+            { label: 'Database', value: 'PostgreSQL 16', note: 'Flyway-managed schema' },
+            { label: 'Frontend', value: 'React 19 + Vite', note: 'Same-origin API proxy' },
             { label: 'Health endpoint', value: '/actuator/health', note: 'Public · No auth' },
           ].map(item => (
             <div key={item.label} className="space-y-0.5">

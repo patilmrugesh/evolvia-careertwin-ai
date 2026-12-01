@@ -40,6 +40,13 @@ export function CareerIntelligencePage() {
   const [data, setData] = useState<RecommendationsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [retryTick, setRetryTick] = useState(0)
+
+  function handleRetry() {
+    setLoading(true)
+    setErrorMessage(null)
+    setRetryTick((t) => t + 1)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -61,7 +68,7 @@ export function CareerIntelligencePage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [retryTick])
 
   if (loading) {
     return (
@@ -75,12 +82,17 @@ export function CareerIntelligencePage() {
   if (errorMessage || !data) {
     return (
       <Card className="max-w-lg mx-auto">
-        <CardContent className="p-6 flex items-start gap-3 text-destructive">
-          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="text-sm font-medium">Career intelligence unavailable</p>
-            <p className="text-xs text-muted-foreground">{errorMessage}</p>
+        <CardContent className="p-6 space-y-4">
+          <div className="flex items-start gap-3 text-destructive">
+            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Career intelligence unavailable</p>
+              <p className="text-xs text-muted-foreground">{errorMessage}</p>
+            </div>
           </div>
+          <Button size="sm" variant="outline" onClick={handleRetry}>
+            Try again
+          </Button>
         </CardContent>
       </Card>
     )

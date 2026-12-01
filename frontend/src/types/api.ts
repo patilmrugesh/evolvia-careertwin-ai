@@ -366,12 +366,14 @@ export interface ApiErrorResponse {
   code: string
   message: string
   fieldErrors?: Record<string, string>
+  isTransient?: boolean
 }
 
 export class ApiError extends Error {
   public readonly status: number
   public readonly code: string
   public readonly fieldErrors?: Record<string, string>
+  public readonly isTransient: boolean
 
   constructor(response: ApiErrorResponse) {
     super(response.message)
@@ -379,5 +381,14 @@ export class ApiError extends Error {
     this.status = response.status
     this.code = response.code
     this.fieldErrors = response.fieldErrors
+    this.isTransient =
+      response.isTransient ??
+      (response.status === 502 ||
+        response.status === 503 ||
+        response.status === 504 ||
+        response.code === 'NETWORK_UNAVAILABLE' ||
+        response.code === 'REQUEST_TIMEOUT' ||
+        response.code === 'BACKEND_UNAVAILABLE' ||
+        response.code === 'SERVER_WAKING_UP')
   }
 }

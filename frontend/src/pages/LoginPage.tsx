@@ -108,7 +108,7 @@ export function LoginPage() {
             </Button>
 
             <p className="text-xs text-muted-foreground text-center">
-              Sessions are kept in memory for security; refreshing the page will ask you to sign in again.
+              Protected by HttpOnly session cookies and short-lived access tokens.
             </p>
 
             <p className="text-center text-sm text-muted-foreground pt-1">

@@ -1,10 +1,13 @@
 /**
  * Central API client for Evolvia.
  *
- * Security design:
+ * Security & resilience design:
  * - The JWT access token is held strictly in module memory (never localStorage
  *   or sessionStorage) to eliminate XSS token-exfiltration via Web Storage.
- * - Page refresh clears the in-memory token and requires signing in again.
+ * - Page refresh restores the access token via the HttpOnly refresh cookie.
+ * - Safe/idempotent reads (GET/HEAD/OPTIONS) use bounded retries with backoff
+ *   for transient 502/503/504 cold-start responses.
+ * - Non-idempotent writes (POST/PUT/PATCH/DELETE) are never blindly retried.
  */
 
 import {
@@ -24,9 +27,20 @@ import {
   type RegisterResponse,
   type SkillGapAnalysisResponse,
   type SubmitAssessmentRequest,
-} from '@/types/api'
+} from '../types/api.ts'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? ''
+
+export const SERVER_WAKING_MESSAGE =
+  'Evolvia is waking up. Our server may take a minute to start. Please try again shortly.'
+
+const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504])
+const SAFE_RETRY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+const RETRY_DELAYS_MS = [1500, 3000]
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
 export interface RefreshAttemptResult {
   session: LoginResponse | null
@@ -50,39 +64,53 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 }
 
 async function executeRefreshRequest(): Promise<RefreshAttemptResult> {
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60_000)
-  try {
-    const response = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-    })
-    if (response.status >= 500) {
+  for (let attempt = 0; attempt <= 1; attempt++) {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 60_000)
+    try {
+      const response = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      })
+      if (TRANSIENT_GATEWAY_STATUSES.has(response.status)) {
+        if (attempt === 0) {
+          await sleep(1500)
+          continue
+        }
+        return { session: null, transientFailure: true }
+      }
+      if (response.status >= 500) {
+        return { session: null, transientFailure: true }
+      }
+      if (!response.ok) {
+        accessToken = null
+        return { session: null, transientFailure: false }
+      }
+      const data = (await response.json()) as LoginResponse
+      accessToken = data.accessToken
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('evolvia-auth')
+        ch.postMessage({ type: 'SESSION_REFRESHED', accessToken: data.accessToken, email: data.email ?? null })
+        ch.close()
+      }
+      return { session: data, transientFailure: false }
+    } catch {
+      if (attempt === 0) {
+        await sleep(1500)
+        continue
+      }
       return { session: null, transientFailure: true }
+    } finally {
+      clearTimeout(timeoutId)
     }
-    if (!response.ok) {
-      accessToken = null
-      return { session: null, transientFailure: false }
-    }
-    const data = (await response.json()) as LoginResponse
-    accessToken = data.accessToken
-    if (typeof BroadcastChannel !== 'undefined') {
-      const ch = new BroadcastChannel('evolvia-auth')
-      ch.postMessage({ type: 'SESSION_REFRESHED', accessToken: data.accessToken, email: data.email ?? null })
-      ch.close()
-    }
-    return { session: data, transientFailure: false }
-  } catch {
-    return { session: null, transientFailure: true }
-  } finally {
-    clearTimeout(timeoutId)
   }
+  return { session: null, transientFailure: true }
 }
 
 /**
@@ -94,10 +122,12 @@ export async function refreshAccessToken(): Promise<RefreshAttemptResult> {
     return refreshInFlight
   }
 
+  const tokenBeforeLock = accessToken
+
   refreshInFlight = (async (): Promise<RefreshAttemptResult> => {
     if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks) {
       return navigator.locks.request('evolvia-refresh-lock', async () => {
-        if (accessToken) {
+        if (accessToken && accessToken !== tokenBeforeLock) {
           return { session: { accessToken, tokenType: 'Bearer', expiresIn: 900 }, transientFailure: false }
         }
         return executeRefreshRequest()
@@ -118,6 +148,9 @@ async function request<T>(
   isRetry = false
 ): Promise<T> {
   const url = `${BASE_URL}${path}`
+  const method = (options.method ?? 'GET').toUpperCase()
+  const canRetryTransient = SAFE_RETRY_METHODS.has(method)
+  const maxAttempts = canRetryTransient ? RETRY_DELAYS_MS.length + 1 : 1
 
   const headers = new Headers(options.headers)
   headers.set('Content-Type', 'application/json')
@@ -127,28 +160,54 @@ async function request<T>(
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
 
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+  let response: Response | null = null
 
-  let response: Response
-  try {
-    response = await fetch(url, { ...options, headers, signal: options.signal ?? controller.signal })
-  } catch (err) {
-    clearTimeout(timeoutId)
-    if (err instanceof DOMException && err.name === 'AbortError') {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 60_000)
+
+    try {
+      response = await fetch(url, { ...options, headers, signal: options.signal ?? controller.signal })
+    } catch (err) {
+      clearTimeout(timeoutId)
+      const isAbort = err instanceof DOMException && err.name === 'AbortError'
+      if (!isAbort && attempt + 1 < maxAttempts) {
+        await sleep(RETRY_DELAYS_MS[attempt])
+        continue
+      }
       throw new ApiError({
-        status: 504,
-        code: 'REQUEST_TIMEOUT',
-        message: 'The server is waking up or taking longer than expected. Please try again in a few seconds.',
+        status: isAbort ? 504 : 503,
+        code: isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_UNAVAILABLE',
+        message: SERVER_WAKING_MESSAGE,
+        isTransient: true,
+      })
+    } finally {
+      clearTimeout(timeoutId)
+    }
+
+    if (TRANSIENT_GATEWAY_STATUSES.has(response.status)) {
+      if (attempt + 1 < maxAttempts) {
+        await sleep(RETRY_DELAYS_MS[attempt])
+        continue
+      }
+      throw new ApiError({
+        status: response.status,
+        code: 'SERVER_WAKING_UP',
+        message: SERVER_WAKING_MESSAGE,
+        isTransient: true,
       })
     }
+
+    break
+  }
+
+  if (!response) {
     throw new ApiError({
       status: 503,
-      code: 'NETWORK_UNAVAILABLE',
-      message: 'Unable to reach the Evolvia backend. Please check your connection or retry shortly.',
+      code: 'SERVER_WAKING_UP',
+      message: SERVER_WAKING_MESSAGE,
+      isTransient: true,
     })
-  } finally {
-    clearTimeout(timeoutId)
   }
 
   if (response.status === 401 && requiresAuth && !isRetry) {
@@ -160,7 +219,8 @@ async function request<T>(
       throw new ApiError({
         status: 503,
         code: 'BACKEND_UNAVAILABLE',
-        message: 'Backend is waking up or temporarily unreachable. Your session was not cleared—please retry in a few seconds.',
+        message: SERVER_WAKING_MESSAGE,
+        isTransient: true,
       })
     }
     if (unauthorizedHandler) {
@@ -171,7 +231,6 @@ async function request<T>(
   }
 
   if (!response.ok) {
-
     let errorBody: ApiErrorResponse
     try {
       errorBody = (await response.json()) as ApiErrorResponse

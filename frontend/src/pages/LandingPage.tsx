@@ -6,8 +6,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 
 /**
  * Evolvia public landing page.
- * Restraint & honesty: describes what V0.2 actually provides (student account
- * and structured profiling) without fake career scores or unimplemented claims.
+ * Restraint & honesty: describes what V1.0 provides without fake AI or hiring-probability claims.
  */
 export function LandingPage() {
   const { isAuthenticated } = useAuth()
@@ -17,7 +16,7 @@ export function LandingPage() {
       icon: ShieldCheck,
       title: 'Verified Student Identity',
       description:
-        'Create your private student account protected by BCrypt password hashing and short-lived signed JWT sessions.',
+        'Create your private student account protected by BCrypt password hashing, HttpOnly refresh cookies, and short-lived JWTs.',
     },
     {
       icon: UserCheck,
@@ -27,9 +26,9 @@ export function LandingPage() {
     },
     {
       icon: CheckCircle2,
-      title: 'Foundation for CareerTwin',
+      title: 'Deterministic CareerTwin Engine',
       description:
-        'Your self-reported profile stays strictly separate from upcoming server-graded skill assessments and roadmaps.',
+        'Take server-graded technical assessments to unlock career recommendations, skill-gap analysis, personalized roadmaps, and AI study prompts.',
     },
   ]
 

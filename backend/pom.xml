@@ -152,12 +152,25 @@
 		<!--
 			H2 in-memory database used only in unit/slice tests that do not
 			require a real PostgreSQL instance (e.g., context-load and security
-			tests).  Integration tests that test migrations or constraints will
-			use Testcontainers in V0.3+.
+			tests).
 		-->
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!--
+			Testcontainers PostgreSQL 16 for real Flyway migration, constraint,
+			and V1.0->V1.1 upgrade verification in test scope only.
+		-->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

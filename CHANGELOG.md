@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0-pending] - 2026-12-02 (Local V1.1 Implementation — Pending Review & Release)
+### Added (V1.1 – Scalable Skill, Topic, Subtopic & Prerequisite Taxonomy)
+- **Additive Flyway Migrations (`V7`–`V9`)**:
+  - `V7__taxonomy_schema.sql`: Added `skill_topics` (40 topics), `skill_subtopics` (120 subtopics), and `concept_prerequisites` (explicit nullable FKs + strict XOR `CHECK` constraints supporting `SKILL`, `TOPIC`, and `SUBTOPIC` nodes, self-loop prevention, and unique edge indexing), plus nullable `topic_id`/`subtopic_id` columns on `questions` and `learning_resources` enforced by composite FKs `(topic_id, skill_id)` and `(subtopic_id, topic_id, skill_id)`.
+  - `V8__taxonomy_seed.sql`: Seeded 40 topics and 120 subtopics across all 10 existing skills with explicit `learning_objective`s, separating Java concurrency (`java.concurrency`) from Spring/JPA persistence (`java.spring-persistence`), and 39 `REQUIRED`/`RECOMMENDED` prerequisite edges forming an acyclic DAG.
+  - `V9__taxonomy_resource_question_mapping.sql`: Mapped 18 focused single-topic `learning_resources` (preserving 14 broad/multi-topic resources at `topic_id = NULL`) and all 60 active `questions` to their topics and subtopics.
+- **Taxonomy Backend Module (`com.evolvia.backend.taxonomy`)**:
+  - Added read-only entities, N+1-free batch repositories, `PrerequisiteGraphService` (3-color DFS cycle detection + Kahn's topological sort keeping `REQUIRED` vs `RECOMMENDED` semantically distinct), `TaxonomyService`, and `TaxonomyController` (`/api/v1/skills`, `/api/v1/skills/{skillId}/taxonomy`, `/api/v1/taxonomy/topics/{topicId}`, `/api/v1/taxonomy/subtopics/{subtopicId}`, `/api/v1/taxonomy/careers/{roleId}`).
+  - Preserved V1.0 scoring, career recommendations, skill gaps, roadmaps, and `CompetencyResolutionService` skill-level `MEASURED`/`UNKNOWN` semantics while keeping topic/subtopic `masteryStatus` honestly `UNKNOWN`.
+- **Skill Explorer Frontend (`SkillExplorerPage.tsx`, `SkillDetailPage.tsx`)**:
+  - Added `/skills` and `/skills/:skillId` routes in `App.tsx` and `Skill Explorer` navigation in `AppShell.tsx` with category/text filtering, accessible Topic → Subtopic accordions (`aria-expanded`/`aria-controls`), `REQUIRED` vs `RECOMMENDED` prerequisite badges, honest `UNKNOWN` topic mastery indicators, and separated skill-wide (`topicId === null`) vs topic-focused resources.
+- **Verification**:
+  - Added `PrerequisiteGraphServiceTest` (5), `TaxonomyControllerTest` (5), and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` (3: fresh `V0_1`–`V9` + Hibernate `ddl-auto: validate` + DAG acyclicity, DB constraint rejections, and V1.0 `V0_1`–`V6` → `V9` upgrade preserving student data) — **66/66** backend tests passing.
+  - Frontend: **4/4** tests passing, `oxlint` **0 warnings, 0 errors**, `tsc -b && vite build` clean.
+
 ## [1.0.0] - 2026-12-02
 ### Released (V1.0.0 – Cloud-Deployed Career Intelligence MVP)
 - **Cold-Start UX & Session Resilience (`api.ts`, `AuthProvider.tsx`, `ProtectedRoute.tsx`)**:

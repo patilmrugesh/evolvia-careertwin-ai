@@ -1,6 +1,8 @@
 package com.evolvia.backend.assessment.entity;
 
 import com.evolvia.backend.career.entity.Skill;
+import com.evolvia.backend.taxonomy.entity.SkillSubtopic;
+import com.evolvia.backend.taxonomy.entity.SkillTopic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -36,6 +38,14 @@ public class Question {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "skill_id", nullable = false)
     private Skill skill;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id")
+    private SkillTopic topic;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subtopic_id")
+    private SkillSubtopic subtopic;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "difficulty", nullable = false, length = 20)

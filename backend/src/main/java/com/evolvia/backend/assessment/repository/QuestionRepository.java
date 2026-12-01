@@ -3,6 +3,7 @@ package com.evolvia.backend.assessment.repository;
 import com.evolvia.backend.assessment.entity.Question;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.Collection;
 import java.util.List;
@@ -10,11 +11,29 @@ import java.util.UUID;
 
 public interface QuestionRepository extends JpaRepository<Question, UUID> {
 
+    interface TaxonomyQuestionCount {
+        UUID getSkillId();
+        UUID getTopicId();
+        UUID getSubtopicId();
+        long getQuestionCount();
+    }
+
     @EntityGraph(attributePaths = {"skill"})
     List<Question> findByActiveTrueOrderBySkillIdAscIdAsc();
 
     @EntityGraph(attributePaths = {"skill"})
     List<Question> findByActiveTrueAndSkillIdInOrderBySkillIdAscIdAsc(Collection<UUID> skillIds);
+
+    @Query("""
+            SELECT q.skill.id AS skillId,
+                   q.topic.id AS topicId,
+                   q.subtopic.id AS subtopicId,
+                   COUNT(q.id) AS questionCount
+            FROM Question q
+            WHERE q.active = true
+            GROUP BY q.skill.id, q.topic.id, q.subtopic.id
+            """)
+    List<TaxonomyQuestionCount> countActiveGroupedByTaxonomy();
 
     long countByActiveTrueAndSkillIdIn(Collection<UUID> skillIds);
 

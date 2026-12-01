@@ -18,7 +18,7 @@
   - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`: `20 req/min` per IP (`request.getRemoteAddr()`).
   - `POST /api/v1/auth/refresh`: `30 req/min` per IP.
   - `POST /api/v1/assessments/{start,submit}`, `POST /api/v1/roadmaps`, `POST /api/v1/roadmaps/*/regenerate`: `30 req/min` per authenticated `userId` (or IP).
-- **Proxy boundary & bounded storage**: Never trusts unverified client `X-Forwarded-For` directly; relies on Spring `server.forward-headers-strategy: framework` behind Render's TLS proxy. Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation.
+- **Proxy boundary & bounded storage**: Never trusts unverified client `X-Forwarded-For` directly; uses `server.forward-headers-strategy: native` (Tomcat `RemoteIpValve`, walking right-to-left only across internal proxy hops) behind Render's TLS proxy rather than `framework`'s `ForwardedHeaderFilter`. Expired buckets are evicted periodically and total map size is capped at `10,000` entries. Single-instance in-memory state is a documented MVP limitation.
 
 ## 4. Security Headers & Hardening
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.

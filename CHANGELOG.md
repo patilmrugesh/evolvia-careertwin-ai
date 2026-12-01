@@ -1,6 +1,20 @@
 # Changelog
 
-## [Unreleased] - V0.9
+## [Unreleased] - V1.0
+### Added & Fixed (V1.0 – Final Production Verification & Release)
+- **Cold-Start UX & Session Resilience (`api.ts`, `AuthProvider.tsx`, `ProtectedRoute.tsx`)**:
+  - Added bounded backoff retries (2 retries: `1500ms`, `3000ms`) strictly for safe/idempotent `GET`/`HEAD`/`OPTIONS` requests on transient `502`/`503`/`504` or fast network failures.
+  - Kept non-idempotent write operations (`POST`/`PUT`/`PATCH`/`DELETE`) single-attempt (never blindly retried) while surfacing `"Evolvia is waking up. Our server may take a minute to start. Please try again shortly."` and preserving form/assessment state.
+  - Fixed `refreshAccessToken()` `navigator.locks` short-circuit so an expired in-memory `accessToken` still exchanges the `HttpOnly` refresh cookie, and preserved route/session on transient `502`/`503`/`504` during page reload with a `Retry connection` option.
+  - Added retry actions on `DashboardPage`, `CareerIntelligencePage`, and `HealthPage`.
+- **UI & Branding Consistency**:
+  - Updated `AppShell.tsx` footer to `V1.0`, `LandingPage.tsx` copy to reflect implemented V1.0 capabilities, `HealthPage.tsx` to environment-agnostic `System Services`, and removed outdated `LoginPage.tsx` in-memory refresh warning.
+- **Security Hardening (`application-prod.yml`)**:
+  - Switched `server.forward-headers-strategy` from `framework` (`ForwardedHeaderFilter`) to `native` (Tomcat `RemoteIpValve`) so `X-Forwarded-For` is walked right-to-left only through internal proxy hops.
+- **Automated Tests**:
+  - Added `frontend/tests/api-cold-start.test.ts` (4/4 passing via `node --test`); backend suite `48/48` passing; `oxlint` 0 warnings/errors; `vite build` clean.
+
+## [0.9.0] - 2026-11-30
 ### Added (V0.9 – Production Readiness & Zero-Cost Deployment Prep)
 - **Persistent Authentication (`V6__refresh_tokens.sql`, `RefreshTokenService`, `AuthController`)**:
   - Added `HttpOnly` refresh token cookies (`evolvia_refresh`) backed by SHA-256 hashed tokens in PostgreSQL (`refresh_tokens`), single-use rotation, family-wide reuse detection (`401 REFRESH_TOKEN_REUSED`), and server-side revocation on `POST /api/v1/auth/logout`.

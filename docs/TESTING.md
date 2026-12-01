@@ -11,7 +11,7 @@
   - `LearningPromptServiceTest` (2): Deterministic 7-step prompts, zero PII, `UNKNOWN` handling.
   - `RoadmapControllerTest` (7): No-history `ASSESS_FIRST`, 2-student divergence, task completion vs competency separation, invalid manual mastery rejection (`400`/`409`), unrelated assessment isolation, competency regression, idempotent duplicate roadmap creation (`200 OK` without archiving), archival & regeneration.
   - `SecurityConfigTest` & `BackendApplicationTests` (7): Context load & access control.
-- **Frontend (`npm run lint && npm run build`)**: `oxlint` **0 warnings, 0 errors**; `tsc -b && vite build` clean.
+- **Frontend (`node --test tests/api-cold-start.test.ts && npm run lint && npm run build`)**: `4/4` cold-start resilience tests passing (bounded `GET` retries on `502`/`503`, non-retry on `POST`, session preservation on `504` refresh); `oxlint` **0 warnings, 0 errors**; `tsc -b && vite build` clean.
 
 ## 2. Live Browser E2E Verification (Playwright + Chrome + PostgreSQL 16)
 - `verify-v09.mjs`:

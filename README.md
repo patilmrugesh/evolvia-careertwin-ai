@@ -1,12 +1,12 @@
 # Evolvia – CareerTwin AI
 
 **Evolvia – CareerTwin AI** is a cloud-deployed career intelligence platform for engineering students (*Same career. Different students. Different journeys. Continuous evolution.*).  
-**Current Release:** **`v1.0.0`** (Official V1.0 MVP — INR 0 Free-Tier Production Deployment).
+**Current Release:** **`v1.1.0`** (Official V1.1 Taxonomy & Prerequisite Intelligence Release — INR 0 Free-Tier Production Deployment).
 
 ## Live Application
 - **Frontend (Cloudflare Pages + Same-Origin Proxy)**: https://evolvia-careertwin-ai.pages.dev
 - **Backend API (Render Free 512 MB Docker)**: https://evolvia-backend-wejf.onrender.com
-- **Database**: Neon PostgreSQL 16 (Flyway-managed `V0_1`–`V6`)
+- **Database**: Neon PostgreSQL 16 (Flyway-managed `V0_1`–`V9`)
 
 > **Cold-start note**: Render's free tier spins down after 15 minutes of inactivity (`30–50s` wake-up) and Neon scales to zero after 5 minutes (`1–3s` wake-up). The UI displays a friendly waking-up message and performs bounded retries on safe `GET` reads without clearing your session or assessment answers.
 
@@ -15,7 +15,8 @@ Engineering students often receive generic career advice disconnected from their
 
 > **Intelligence Honesty**: V1.0 uses **deterministic, rule-based scoring** (`100 × correct / total` per skill, weighted role-match percentages, and gap-priority formulas) and template-based 7-step AI tutoring prompts—not a trained ML model or external LLM API.
 
-## Implemented Features (V1.0.0)
+## Implemented Features (V1.1.0)
+- **Skill → Topic → Subtopic Taxonomy & Prerequisite DAG (`V1.1.0`)**: 40 topics and 120 subtopics across all 10 skills with explicit learning objectives, 39 `REQUIRED`/`RECOMMENDED` prerequisite edges validated as an acyclic DAG (`PrerequisiteGraphService`), read-only `/api/v1/skills` & `/api/v1/taxonomy/*` endpoints, and **Skill Explorer** (`/skills`, `/skills/:skillId`) distinguishing `MEASURED` skill scores from `UNKNOWN` topic/subtopic mastery and separating 18 focused topic resources from 14 broad skill-level references.
 - **Authentication & Session Security**: Email/password registration (`STUDENT` role enforced), BCrypt-12 hashing, short-lived in-memory JWTs (`900s`), `HttpOnly` `SameSite=Lax` `Secure` refresh cookies (`evolvia_refresh`) with single-use rotation and family-wide reuse detection, anti-CSRF header/Origin/`Sec-Fetch-Site` checks, cross-tab sync (`BroadcastChannel` + `navigator.locks`), and layered rate limiting (`IP` + `SHA-256(email)` + global auth burst).
 - **Student Onboarding & Profile**: 3-step academic onboarding (college, branch, year, interests, self-reported skills, career goals) and profile editing.
 - **Technical Skill Assessments**: 60-MCQ curated bank across 10 technical skills (`Java`, `JavaScript`, `HTML/CSS`, `REST`, `SQL`, `Python`, `Statistics`, `Machine Learning`, `Data Visualization`, `Git`) with server-side grading, zero answer-key leakage before submission, post-submit explanations, reassessment, and full attempt history.
@@ -59,8 +60,8 @@ docker compose --profile fullstack up --build -d
 ```
 
 ## Automated Tests & Verification
-- **Backend (`cd backend && ./mvnw verify -Dspring.profiles.active=test`)**: **53/53 passing** (0 failures, 0 errors, 0 skipped), including unit, integration, `RateLimitingFilterTest`, and `SecurityHardeningAndRefreshTest`.
-- **Frontend (`cd frontend && npm test && npm run lint && npm run build`)**: **4/4** cold-start unit tests passing, `oxlint` **0 warnings/errors**, `tsc -b && vite build` clean.
+- **Backend (`cd backend && ./mvnw verify -Dspring.profiles.active=test`)**: **66/66 passing** (0 failures, 0 errors, 0 skipped), including V1.0 unit/integration/security tests, `PrerequisiteGraphServiceTest` (5), `TaxonomyControllerTest` (5), and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` (3).
+- **Frontend (`cd frontend && npm test && npm run lint && npm run build`)**: **11/11** unit tests passing (`4` cold-start/timeout + `6` Skill Explorer + `1` abort-timeout), `oxlint` **0 warnings/errors**, `tsc -b && vite build` clean.
 - **Live Browser E2E**: Verified via Playwright Chromium against `https://evolvia-careertwin-ai.pages.dev` across desktop (`1280px`), tablet (`768px`), and mobile (`360px`, `390px`) viewports.
 
 ## Security Controls & Known Limitations

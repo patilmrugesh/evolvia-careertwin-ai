@@ -113,5 +113,9 @@ public class Question {
             this.reviewStatus = QuestionReviewStatus.PUBLISHED;
         }
     }
+
+    public void markSuperseded() {
+        this.reviewStatus = QuestionReviewStatus.SUPERSEDED;
+    }
 }
 

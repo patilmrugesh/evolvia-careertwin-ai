@@ -37,7 +37,7 @@
 
 
 ## V1.2 Local Verification Summary (`release/v1.2.0`)
-- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **74/74** tests passed (including `QuestionSelectionEngineTest`, `GranularScoringServiceTest`, `GranularAssessmentControllerTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering fresh `V0_1`–`V11` and `V0_1`–`V6` → `V11` upgrade).
-- Rollback compatibility: `evolvia-backend:v1.1-local` started cleanly against `V11`-migrated PostgreSQL 16 (`SPRING_FLYWAY_ENABLED=false`) and passed registration, login, profile, 160-question assessment, and recommendations (`HTTP 200`).
+- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **76/76** tests passed (including `QuestionSelectionEngineTest`, `GranularScoringServiceTest`, `GranularAssessmentControllerTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering fresh `V0_1`–`V12`, `PUBLISHED`→`SUPERSEDED`→`ARCHIVED` immutability, and `V0_1`–`V6` → `V12` upgrade).
+- Rollback compatibility: `evolvia-backend:v1.1-local` with normal production Flyway config (`SPRING_PROFILES_ACTIVE=prod`) validated `V0_1`–`V12`, booted in `2.29s`, and passed registration, login, profile, `ROLE` assessment (`76` questions), history, and recommendations (`HTTP 200`).
 - Frontend: `npm test` -> **15/15** tests passed; `oxlint` -> **0 warnings, 0 errors**; `tsc -b && vite build` clean.
-- 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **304.9 MiB / 512 MiB (59.55%)** idle and **334.6 MiB / 512 MiB (65.36%)** post-workload; Playwright E2E verified Topic isolation, Skill `MEASURED` promotion, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.
+- 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **302.2 MiB / 512 MiB (59.02%)** idle and **318.2 MiB / 512 MiB (62.15%)** post-workload (`OOMKilled=false`, `RestartCount=0`); Playwright E2E on `http://localhost:5173` verified `V1.2` footer, Topic isolation, Skill `MEASURED` promotion, all pages, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.

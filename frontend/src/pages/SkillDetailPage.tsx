@@ -302,6 +302,17 @@ export function SkillDetailPage() {
                               {sub.prerequisites.map(renderPrereqBadge)}
                             </div>
                           )}
+                          {sub.questionCount > 0 && (
+                            <div className="mt-2 border-t border-border pt-2">
+                              <Link
+                                to={`/assessments?scopeType=SUBTOPIC&scopeId=${sub.id}&skillId=${taxonomy.id}&topicId=${topic.id}`}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                              >
+                                <Play className="h-3 w-3" />
+                                Assess Subtopic
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

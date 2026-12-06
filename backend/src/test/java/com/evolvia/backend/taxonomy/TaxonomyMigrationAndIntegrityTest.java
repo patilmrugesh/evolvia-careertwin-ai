@@ -11,7 +11,10 @@ import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService;
 import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService.ConceptKey;
 import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService.DependencyEdge;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(properties = {
         "spring.flyway.enabled=true",
         "spring.jpa.hibernate.ddl-auto=validate",
@@ -62,6 +66,7 @@ class TaxonomyMigrationAndIntegrityTest {
     @Autowired private PrerequisiteGraphService prerequisiteGraphService;
 
     @Test
+    @Order(1)
     void freshPostgres16Migration_seedsExpectedCountsAndValidAcyclicDag() {
         Integer skillCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM skills", Integer.class);
         Integer roleCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM career_roles", Integer.class);
@@ -109,6 +114,7 @@ class TaxonomyMigrationAndIntegrityTest {
     }
 
     @Test
+    @Order(2)
     void databaseConstraints_rejectInvalidHierarchyDanglingRefsDuplicatesAndSelfLoops() {
         UUID skillJava = UUID.fromString("22222222-2222-2222-2222-222222222201");
         UUID skillJs = UUID.fromString("22222222-2222-2222-2222-222222222202");
@@ -215,12 +221,12 @@ class TaxonomyMigrationAndIntegrityTest {
                 existingTopicEdge.get("prerequisite_topic_id")
         )).hasMessageContaining("uq_concept_prerequisites_edge");
 
-        // 9. Published question content immutability enforced by DB trigger
+        // 9. Historical question content immutability enforced by DB trigger (PUBLISHED -> SUPERSEDED -> ARCHIVED)
         UUID existingQId = UUID.fromString("33333333-0001-0001-0001-000000000001");
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "UPDATE questions SET prompt = 'Tampered prompt' WHERE id = ?",
                 existingQId
-        )).hasMessageContaining("Published question content and taxonomy are immutable");
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "DELETE FROM questions WHERE id = ?",
@@ -237,6 +243,41 @@ class TaxonomyMigrationAndIntegrityTest {
                 """,
                 UUID.randomUUID(), existingQId, skillJava, javaTopicId
         )).hasMessageContaining("uq_questions_group_published");
+
+        // 11. Transitioning a fresh question PUBLISHED -> SUPERSEDED -> ARCHIVED keeps all content/taxonomy immutable and forbids DELETE or re-publish
+        UUID lifecycleQId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 1, ?, ?, 'EASY', 'Lifecycle Q', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'PUBLISHED', true)
+                """,
+                lifecycleQId, lifecycleQId, skillJava, javaTopicId
+        );
+        jdbcTemplate.update("UPDATE questions SET review_status = 'SUPERSEDED' WHERE id = ?", lifecycleQId);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET explanation = 'Tampered explanation' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET review_status = 'PUBLISHED' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be re-published");
+
+        jdbcTemplate.update("UPDATE questions SET review_status = 'ARCHIVED' WHERE id = ?", lifecycleQId);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET correct_option_id = 'B' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET review_status = 'PUBLISHED' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be re-published");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "DELETE FROM questions WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be deleted");
 
         // 11. Assessment attempt XOR scope check rejects invalid combinations
         UUID testUserId = UUID.randomUUID();

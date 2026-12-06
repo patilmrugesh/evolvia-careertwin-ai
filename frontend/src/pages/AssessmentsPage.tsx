@@ -44,6 +44,7 @@ export function AssessmentsPage() {
   const initialScopeId = searchParams.get('scopeId')
   const initialSkillId = searchParams.get('skillId')
 
+  const initialTopicId = searchParams.get('topicId')
   const [activeTab, setActiveTab] = useState<AssessmentScopeType>(initialScope)
   const [careers, setCareers] = useState<CareerRole[]>([])
   const [skills, setSkills] = useState<SkillSummary[]>([])
@@ -52,7 +53,10 @@ export function AssessmentsPage() {
     initialScope === 'SKILL' && initialScopeId ? initialScopeId : (initialSkillId ?? '')
   )
   const [selectedTopicId, setSelectedTopicId] = useState<string>(
-    initialScope === 'TOPIC' && initialScopeId ? initialScopeId : ''
+    initialScope === 'TOPIC' && initialScopeId ? initialScopeId : (initialTopicId ?? '')
+  )
+  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string>(
+    initialScope === 'SUBTOPIC' && initialScopeId ? initialScopeId : ''
   )
   const [questionCount, setQuestionCount] = useState<string>('10')
   const [coverageState, setCoverageState] = useState<{
@@ -96,11 +100,14 @@ export function AssessmentsPage() {
       .then((taxonomy) => {
         if (cancelled) return
         setTopics(taxonomy.topics)
-        if (
-          taxonomy.topics.length > 0 &&
-          !taxonomy.topics.some((t) => t.id === selectedTopicId)
-        ) {
-          setSelectedTopicId(taxonomy.topics[0].id)
+        const resolvedTopic =
+          taxonomy.topics.find((t) => t.id === selectedTopicId) ?? taxonomy.topics[0]
+        if (resolvedTopic && resolvedTopic.id !== selectedTopicId) {
+          setSelectedTopicId(resolvedTopic.id)
+        }
+        const subtopics = resolvedTopic?.subtopics ?? []
+        if (subtopics.length > 0 && !subtopics.some((st) => st.id === selectedSubtopicId)) {
+          setSelectedSubtopicId(subtopics[0].id)
         }
       })
       .catch(() => {
@@ -109,19 +116,24 @@ export function AssessmentsPage() {
     return () => {
       cancelled = true
     }
-  }, [selectedSkillId, selectedTopicId])
+  }, [selectedSkillId, selectedTopicId, selectedSubtopicId])
+
+  const selectedTopic = topics.find((t) => t.id === selectedTopicId) ?? null
+  const availableSubtopics = selectedTopic?.subtopics ?? []
 
   const previewScopeId =
     activeTab === 'SKILL'
       ? selectedSkillId
       : activeTab === 'TOPIC'
         ? selectedTopicId
-        : activeTab === 'COMPREHENSIVE'
-          ? null
-          : undefined
+        : activeTab === 'SUBTOPIC'
+          ? selectedSubtopicId
+          : activeTab === 'COMPREHENSIVE'
+            ? null
+            : undefined
   const previewKey =
     previewScopeId === undefined ||
-    ((activeTab === 'SKILL' || activeTab === 'TOPIC') && !previewScopeId)
+    ((activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && !previewScopeId)
       ? null
       : `${activeTab}:${previewScopeId ?? 'ALL'}`
   const coverage = previewKey && coverageState?.key === previewKey ? coverageState.data : null
@@ -256,6 +268,7 @@ export function AssessmentsPage() {
                 { id: 'ROLE', label: 'Career Track' },
                 { id: 'SKILL', label: 'By Skill' },
                 { id: 'TOPIC', label: 'By Topic' },
+                { id: 'SUBTOPIC', label: 'By Subtopic' },
                 { id: 'COMPREHENSIVE', label: 'Comprehensive' },
               ] as const
             ).map((tab) => (
@@ -274,12 +287,17 @@ export function AssessmentsPage() {
           </div>
         </div>
 
-        {(activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'COMPREHENSIVE') && (
+        {(activeTab === 'SKILL' ||
+          activeTab === 'TOPIC' ||
+          activeTab === 'SUBTOPIC' ||
+          activeTab === 'COMPREHENSIVE') && (
           <Card className="border-primary/25">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 {activeTab === 'SKILL' && <Target className="h-4 w-4 text-primary" />}
-                {activeTab === 'TOPIC' && <BookOpen className="h-4 w-4 text-primary" />}
+                {(activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
+                  <BookOpen className="h-4 w-4 text-primary" />
+                )}
                 {activeTab === 'COMPREHENSIVE' && <Layers className="h-4 w-4 text-primary" />}
                 {formatScopeTypeLabel(activeTab)} Assessment
               </CardTitle>
@@ -288,13 +306,15 @@ export function AssessmentsPage() {
                   'Practice or measure a single technical skill across its topics and difficulty levels.'}
                 {activeTab === 'TOPIC' &&
                   'Drill into one topic without overwriting your broad skill competency in Career Match.'}
+                {activeTab === 'SUBTOPIC' &&
+                  'Target a specific subtopic without overwriting your broad skill competency in Career Match.'}
                 {activeTab === 'COMPREHENSIVE' &&
                   'Balanced baseline across all 10 technical skills and 40 topics.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {(activeTab === 'SKILL' || activeTab === 'TOPIC') && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
                   <label className="space-y-1 text-xs font-medium text-foreground">
                     <span>Skill</span>
                     <select
@@ -312,7 +332,7 @@ export function AssessmentsPage() {
                   </label>
                 )}
 
-                {activeTab === 'TOPIC' && (
+                {(activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
                   <label className="space-y-1 text-xs font-medium text-foreground">
                     <span>Topic</span>
                     <select
@@ -324,6 +344,24 @@ export function AssessmentsPage() {
                       {topics.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {activeTab === 'SUBTOPIC' && (
+                  <label className="space-y-1 text-xs font-medium text-foreground">
+                    <span>Subtopic</span>
+                    <select
+                      aria-label="Select subtopic"
+                      value={selectedSubtopicId}
+                      onChange={(e) => setSelectedSubtopicId(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {availableSubtopics.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name} ({st.questionCount} MCQs)
                         </option>
                       ))}
                     </select>
@@ -370,9 +408,11 @@ export function AssessmentsPage() {
                   <p className="text-muted-foreground">
                     Minimum recommended for MEASURED evidence: {coverage.minimumRecommendedForMeasured}{' '}
                     questions.{' '}
-                    {activeTab === 'TOPIC'
-                      ? 'Topic quizzes record Topic & Subtopic scores only and never overwrite broad skill competency.'
+                    {activeTab === 'TOPIC' || activeTab === 'SUBTOPIC'
+                      ? 'Topic and subtopic quizzes record granular scores only and never overwrite broad skill competency.'
                       : 'Skill-level assessments update Career Match only when coverage and difficulty thresholds are met.'}
+                    {!coverage.canStart &&
+                      ' No published questions are currently available for this selection.'}
                   </p>
                 </div>
               ) : null}
@@ -384,7 +424,8 @@ export function AssessmentsPage() {
                   coverageLoading ||
                   (coverage !== null && !coverage.canStart) ||
                   (activeTab === 'SKILL' && !selectedSkillId) ||
-                  (activeTab === 'TOPIC' && !selectedTopicId)
+                  (activeTab === 'TOPIC' && !selectedTopicId) ||
+                  (activeTab === 'SUBTOPIC' && !selectedSubtopicId)
                 }
                 onClick={() =>
                   void handleStartScoped(
@@ -393,7 +434,9 @@ export function AssessmentsPage() {
                       ? selectedSkillId
                       : activeTab === 'TOPIC'
                         ? selectedTopicId
-                        : null
+                        : activeTab === 'SUBTOPIC'
+                          ? selectedSubtopicId
+                          : null
                   )
                 }
               >

@@ -286,6 +286,142 @@ class GranularAssessmentControllerTest {
     }
 
     @Test
+    void startedAttempt_retainsOriginalQuestionVersionWhenReplacementPublished() throws Exception {
+        // Start a SUBTOPIC attempt against subtopic1Id (contains 1 question v1 with correctOptionId=A)
+        MvcResult start = mockMvc.perform(post("/api/v1/assessments/start")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "scopeType", "SUBTOPIC",
+                                "scopeId", subtopic1Id.toString()
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions", hasSize(1)))
+                .andReturn();
+
+        JsonNode startJson = objectMapper.readTree(start.getResponse().getContentAsString());
+        String attemptId = startJson.get("attemptId").asText();
+        String v1QuestionId = startJson.get("questions").get(0).get("id").asText();
+
+        // Supersede v1 and publish v2 with a different prompt and correctOptionId="B"
+        Question v1 = questionRepository.findById(UUID.fromString(v1QuestionId)).orElseThrow();
+        v1.markSuperseded();
+        questionRepository.save(v1);
+
+        questionRepository.save(Question.builder()
+                .questionGroupId(v1.getQuestionGroupId())
+                .version(2)
+                .skill(v1.getSkill())
+                .topic(v1.getTopic())
+                .subtopic(v1.getSubtopic())
+                .difficulty(Difficulty.HARD)
+                .prompt("Replacement V2 prompt")
+                .options(List.of(
+                        new QuestionOption("A", "Wrong in V2"),
+                        new QuestionOption("B", "Right in V2")))
+                .correctOptionId("B")
+                .explanation("V2 explanation")
+                .reviewStatus(QuestionReviewStatus.PUBLISHED)
+                .active(true)
+                .build());
+
+        // Ongoing STARTED attempt still returns v1 prompt
+        mockMvc.perform(get("/api/v1/assessments/" + attemptId)
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[0].id").value(v1QuestionId))
+                .andExpect(jsonPath("$.questions[0].prompt").value(v1.getPrompt()));
+
+        // Submitting "A" (v1's answer) scores 100%, and historical review retains v1 prompt & explanation
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", attemptId,
+                                "answers", List.of(Map.of("questionId", v1QuestionId, "optionId", "A"))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overallScore").value(100.0))
+                .andExpect(jsonPath("$.questionReviews[0].prompt").value(v1.getPrompt()))
+                .andExpect(jsonPath("$.questionReviews[0].correctOptionId").value("A"))
+                .andExpect(jsonPath("$.questionReviews[0].explanation").value(v1.getExplanation()));
+
+        // Duplicate submission is rejected with 409 ATTEMPT_ALREADY_SUBMITTED
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", attemptId,
+                                "answers", List.of(Map.of("questionId", v1QuestionId, "optionId", "A"))
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ATTEMPT_ALREADY_SUBMITTED"));
+    }
+
+    @Test
+    void subtopicZeroQuestions_unansweredZeroScore_andUnauthorizedAccess() throws Exception {
+        SkillSubtopic emptySubtopic = skillSubtopicRepository.save(SkillSubtopic.builder()
+                .id(UUID.randomUUID())
+                .skill(skillRepository.findById(skillId).orElseThrow())
+                .topic(skillTopicRepository.findById(topic1Id).orElseThrow())
+                .slug("empty-subtopic")
+                .name("Empty Subtopic")
+                .description("No questions")
+                .learningObjective("Objective")
+                .difficulty(Difficulty.EASY)
+                .displayOrder(99)
+                .active(true)
+                .createdAt(Instant.now())
+                .build());
+
+        mockMvc.perform(get("/api/v1/assessments/coverage")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .param("scopeType", "SUBTOPIC")
+                        .param("scopeId", emptySubtopic.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableQuestions").value(0))
+                .andExpect(jsonPath("$.canStart").value(false));
+
+        mockMvc.perform(post("/api/v1/assessments/start")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "scopeType", "SUBTOPIC",
+                                "scopeId", emptySubtopic.getId().toString()
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_QUESTIONS_AVAILABLE"));
+
+        // Unauthenticated requests are rejected with 401
+        mockMvc.perform(get("/api/v1/assessments/coverage")
+                        .param("scopeType", "COMPREHENSIVE"))
+                .andExpect(status().isUnauthorized());
+
+        // Unanswered submission scores 0%
+        MvcResult start = mockMvc.perform(post("/api/v1/assessments/start")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "scopeType", "TOPIC",
+                                "scopeId", topic1Id.toString()
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String attemptId = objectMapper.readTree(start.getResponse().getContentAsString()).get("attemptId").asText();
+
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", attemptId,
+                                "answers", List.of()
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overallScore").value(0.0))
+                .andExpect(jsonPath("$.unansweredCount").value(3));
+    }
+
+    @Test
     void actuatorInfo_returnsVersionMetadataWithoutSecrets() throws Exception {
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isOk())

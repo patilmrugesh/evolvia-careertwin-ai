@@ -30,10 +30,12 @@ Index attempts(user_id, submitted_at DESC), roadmaps(user_id, created_at DESC), 
 ## Seed plan
 V1__schema.sql and V2__catalogue.sql when their milestone starts. Seed three roles and curated skills: Java, JavaScript, HTML/CSS, REST, SQL, Python, statistics, ML, data visualization, Git. Example role weights (sum 100): Full Stack Java 25, JavaScript 25, HTML/CSS 15, REST 15, SQL 10, Git 10; AI/ML Python 30, ML 30, statistics 20, SQL 10, Git 10; Data Analyst SQL 30, statistics 25, Python 20, visualization 20, Git 5. Required levels initially 60–80, documented as illustrative. Seed at least three reviewed questions per skill and curated resources in a versioned backend catalogue. No real student data. Do not seed future tables during V0.1; use a minimal initial migration or defer schema migration until V0.2, and document choice. Never edit applied migrations.
 
-## V1.2 Granular Assessment Schema & Question Bank (`V10`–`V11`)
+## V1.2 Granular Assessment Schema & Question Bank (`V10`–`V12`)
 - `V10__granular_assessment_schema.sql`:
-  - **Question versioning & immutability**: `questions` gains `question_group_id`, `version`, `provenance`, `review_status`, partial unique index `uq_questions_group_published` (`WHERE review_status = 'PUBLISHED'`), and PostgreSQL trigger `prevent_published_question_mutation()` blocking `UPDATE` of content/taxonomy fields on `PUBLISHED` rows. `assessment_answers` stores `question_version` referencing `questions(id, version)`.
+  - **Question versioning & immutability**: `questions` gains `question_group_id`, `version`, `provenance`, `review_status`, partial unique index `uq_questions_group_published` (`WHERE review_status = 'PUBLISHED'`), and PostgreSQL trigger `prevent_published_question_mutation()`. `assessment_answers` stores `question_version` referencing `questions(id, version)`.
   - **Authoritative assessment scope**: `assessment_attempts` adds `scope_type` (`COMPREHENSIVE`, `ROLE`, `SKILL`, `TOPIC`, `SUBTOPIC`), `target_skill_id`, `target_topic_id`, `target_subtopic_id`, `requested_question_count`, `available_question_count` with strict XOR `CHECK` constraint `chk_assessment_attempts_scope_xor`.
   - **Granular evidence & scores**: Adds `student_topic_scores`, `student_subtopic_scores`, and `student_skill_scores.evidence_status` (`MEASURED`, `INSUFFICIENT_EVIDENCE`, `UNKNOWN`).
 - `V11__question_bank_v12_expansion.sql`:
-  - Expands published question bank from `60` to `160` curated MCQs (`4` questions per topic across all `40` topics; `53 EASY`, `70 MEDIUM`, `37 HARD`; `114/120` subtopics covered, `6` uncovered, `72` single-question subtopics).
+  - Expands published question bank from `60` to `160` curated MCQs (`4` questions per topic across all `40` topics; `53 EASY`, `67 MEDIUM`, `40 HARD`; `42` subtopics with `>= 2` questions, `72` with `1`, `6` uncovered).
+- `V12__question_immutability_and_quality_fixes.sql`:
+  - Hardens `prevent_published_question_mutation()` so `ARCHIVED` rows are also immutable and cannot be re-published, and adds `normalize_legacy_assessment_attempt_scope()` so rolled-back `v1.1` `ROLE` attempts normalize `scope_type` under `chk_assessment_attempts_scope_xor`.

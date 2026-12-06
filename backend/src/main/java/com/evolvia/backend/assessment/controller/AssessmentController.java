@@ -1,10 +1,12 @@
 package com.evolvia.backend.assessment.controller;
 
 import com.evolvia.backend.assessment.dto.AssessmentAttemptResponse;
+import com.evolvia.backend.assessment.dto.AssessmentCoverageResponse;
 import com.evolvia.backend.assessment.dto.AssessmentHistoryItemResponse;
 import com.evolvia.backend.assessment.dto.AssessmentResultResponse;
 import com.evolvia.backend.assessment.dto.StartAssessmentRequest;
 import com.evolvia.backend.assessment.dto.SubmitAssessmentRequest;
+import com.evolvia.backend.assessment.entity.AssessmentScopeType;
 import com.evolvia.backend.assessment.service.AssessmentService;
 import com.evolvia.backend.auth.service.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -35,10 +38,17 @@ public class AssessmentController {
 
     private final AssessmentService assessmentService;
 
+    @GetMapping("/coverage")
+    public ResponseEntity<AssessmentCoverageResponse> getCoverage(
+            @RequestParam(required = false) AssessmentScopeType scopeType,
+            @RequestParam(required = false) UUID scopeId) {
+        return ResponseEntity.ok(assessmentService.getCoverage(scopeType, scopeId));
+    }
+
     @PostMapping("/start")
     public ResponseEntity<AssessmentAttemptResponse> startAssessment(
             @AuthenticationPrincipal AuthenticatedUser principal,
-            @RequestBody(required = false) StartAssessmentRequest request) {
+            @Valid @RequestBody(required = false) StartAssessmentRequest request) {
         AssessmentAttemptResponse response = assessmentService.startAssessment(principal.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

@@ -14,8 +14,10 @@ import {
   ApiError,
   type ApiErrorResponse,
   type AssessmentAttempt,
+  type AssessmentCoverage,
   type AssessmentHistoryItem,
   type AssessmentResult,
+  type AssessmentScopeType,
   type CareerRole,
   type HealthResponse,
   type LoginRequest,
@@ -26,6 +28,7 @@ import {
   type RegisterRequest,
   type RegisterResponse,
   type SkillGapAnalysisResponse,
+  type StartAssessmentRequest,
   type SubmitAssessmentRequest,
 } from '../types/api.ts'
 
@@ -308,12 +311,27 @@ export async function fetchCareers(): Promise<CareerRole[]> {
   return request<CareerRole[]>('/api/v1/careers', { method: 'GET' }, true)
 }
 
-export async function startAssessment(roleId: string | null): Promise<AssessmentAttempt> {
+export async function fetchAssessmentCoverage(
+  scopeType: AssessmentScopeType,
+  scopeId?: string | null
+): Promise<AssessmentCoverage> {
+  const params = new URLSearchParams({ scopeType })
+  if (scopeId) {
+    params.set('scopeId', scopeId)
+  }
+  return request<AssessmentCoverage>(`/api/v1/assessments/coverage?${params.toString()}`, {}, true)
+}
+
+export async function startAssessment(
+  payload: string | null | StartAssessmentRequest
+): Promise<AssessmentAttempt> {
+  const body =
+    typeof payload === 'object' && payload !== null ? payload : { roleId: payload }
   return request<AssessmentAttempt>(
     '/api/v1/assessments/start',
     {
       method: 'POST',
-      body: JSON.stringify({ roleId }),
+      body: JSON.stringify(body),
     },
     true
   )

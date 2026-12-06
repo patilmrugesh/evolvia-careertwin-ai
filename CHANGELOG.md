@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0-local] - 2026-12-06 (branch: `release/v1.2.0`, pending release)
+### Implemented Locally (V1.2 – Granular Assessment Engine & Question Bank Expansion)
+- **Additive Flyway Migrations (`V10`–`V11`)**:
+  - `V10__granular_assessment_schema.sql`: Added question versioning & immutability (`question_group_id`, `version`, `provenance`, `review_status`, partial unique `uq_questions_group_published`, and PostgreSQL `prevent_published_question_mutation()` trigger preventing content/taxonomy mutation on `PUBLISHED` questions); composite FK `(question_id, question_version)` on `assessment_answers`; single authoritative assessment scope (`scope_type`, `target_skill_id`, `target_topic_id`, `target_subtopic_id`, `requested_question_count`, `available_question_count`) with strict XOR `chk_assessment_attempts_scope_xor`; granular score tables `student_topic_scores` and `student_subtopic_scores`; and `student_skill_scores.evidence_status` (`MEASURED` | `INSUFFICIENT_EVIDENCE` | `UNKNOWN`).
+  - `V11__question_bank_v12_expansion.sql`: Expanded curated MCQ bank from **60** to **160** published questions (**+100** questions; `4` questions per topic across all `40` topics; `53 EASY`, `70 MEDIUM`, `37 HARD`; `114/120` subtopics covered, `6` uncovered, `72` single-question subtopics).
+- **Backend Granular Assessment Engine (`com.evolvia.backend.assessment`)**:
+  - `QuestionSelectionEngine`: Domain-independent `question_group_id`-based exposure intelligence (unseen groups prioritized first, then least-recently-exposed, no duplicate groups per attempt, deterministic topic round-robin and difficulty stratification).
+  - `GranularScoringService` + `AssessmentEvidenceProperties`: Configurable evidence integrity thresholds (`skillMinQuestions = 5`, `skillMinTopicCoverageRatio = 0.50`, `skillMinDistinctDifficulties = 2`, `topicMinQuestions = 3`, `subtopicMinQuestions = 2`). `TOPIC` and `SUBTOPIC` quizzes never overwrite broad skill competency (`evidenceStatus = INSUFFICIENT_EVIDENCE`); `CompetencyResolutionService` filters strictly to broad `MEASURED` skills so Career Match cannot be gamed by narrow quizzes.
+  - `AssessmentController` & `AssessmentService`: Added `GET /api/v1/assessments/coverage`, extended `POST /api/v1/assessments/start` with `scopeType`/`scopeId`/`questionCount` (rejecting conflicting `roleId` vs `scopeType`/`scopeId`), extended `/submit` and `/results` with `topicScores` and `subtopicScores`, and updated `TaxonomyService` to resolve latest topic/subtopic evidence.
+  - Diagnostics & Local DX: Exposed non-sensitive `/actuator/info` (`app.name`, `app.version`, `management.info.env.enabled=false`) via `ActuatorInfoConfig`, and added `scripts/dev-backend.sh` stale-port guard (refuses to start if port `8080` is bound without auto-terminating).
+- **Frontend Granular Assessment UX**:
+  - Added scope selector tabs (`Career Track`, `By Skill`, `By Topic`, `Comprehensive`) + live coverage preview + URL query preselection (`?scopeType=...&scopeId=...`) in `AssessmentsPage.tsx`, coverage notices in `AssessmentRunnerPage.tsx`, `MEASURED` vs `INSUFFICIENT EVIDENCE` badges + Topic/Subtopic breakdowns in `AssessmentResultsPage.tsx`, and `"Assess Skill"` / `"Assess Topic"` deep-links in `SkillDetailPage.tsx`.
+- **Verification**:
+  - Backend: **74/74** tests passing (`./mvnw verify -Dspring.profiles.active=test`, including Testcontainers PostgreSQL 16 `V0_1`–`V11` and `V0_1`–`V6` → `V11` upgrade).
+  - Rollback compatibility: `evolvia-backend:v1.1-local` booted against `V11`-upgraded PostgreSQL 16 (`SPRING_FLYWAY_ENABLED=false`) and passed registration, login, profile, 160-question assessment, and recommendations (`HTTP 200`).
+  - Frontend: **15/15** unit tests passing (`npm test`), `oxlint` **0 warnings, 0 errors**, clean `tsc -b && vite build`.
+  - 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **304.9 MiB / 512 MiB (59.55%)** idle and **334.6 MiB / 512 MiB (65.36%)** post-workload; Playwright E2E verified Topic isolation, Skill `MEASURED` promotion, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.
+
 ## [1.1.0] - 2026-12-02
 ### Released (V1.1.0 – Skill, Topic, Subtopic & Prerequisite Intelligence Foundation)
 - **Additive Flyway Migrations (`V7`–`V9`)**:

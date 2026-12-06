@@ -12,6 +12,11 @@ import {
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, MinusCircle, XCircle } from 'lucide-react'
 import { fetchAssessmentResults } from '@/services/api'
 import { type AssessmentResult } from '@/types/api'
+import {
+  evidenceStatusDescription,
+  formatEvidenceStatusLabel,
+  formatScopeTypeLabel,
+} from '@/lib/assessment'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -96,9 +101,14 @@ export function AssessmentResultsPage() {
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {result.roleName} — Results
-          </h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              {result.scopeLabel ?? result.roleName} — Results
+            </h1>
+            {result.scopeType && (
+              <Badge variant="outline">{formatScopeTypeLabel(result.scopeType)}</Badge>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground">
             Submitted {new Date(result.submittedAt).toLocaleString()}
           </p>
@@ -177,8 +187,96 @@ export function AssessmentResultsPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {result.skillScores.map((s) => (
+              <div
+                key={s.skillId}
+                className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground truncate">{s.skillName}</p>
+                  <p className="text-muted-foreground">
+                    {Number(s.score).toFixed(1)}% · {s.questionCount} questions
+                  </p>
+                </div>
+                <span title={evidenceStatusDescription(s.evidenceStatus)}>
+                  <Badge variant={s.evidenceStatus === 'MEASURED' ? 'default' : 'secondary'}>
+                    {formatEvidenceStatusLabel(s.evidenceStatus ?? 'MEASURED')}
+                  </Badge>
+                </span>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
+
+      {/* Topic & Subtopic Granular Breakdown (V1.2) */}
+      {((result.topicScores && result.topicScores.length > 0) ||
+        (result.subtopicScores && result.subtopicScores.length > 0)) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {result.topicScores && result.topicScores.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Topic Breakdown</CardTitle>
+                <CardDescription>
+                  Topic mastery requires at least 3 questions for MEASURED status.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {result.topicScores.map((t) => (
+                  <div
+                    key={t.topicId}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground truncate">{t.topicName}</p>
+                      <p className="text-muted-foreground">
+                        {Number(t.score).toFixed(1)}% ({t.correctCount}/{t.questionCount} correct)
+                      </p>
+                    </div>
+                    <span title={evidenceStatusDescription(t.evidenceStatus)}>
+                      <Badge variant={t.evidenceStatus === 'MEASURED' ? 'default' : 'secondary'}>
+                        {formatEvidenceStatusLabel(t.evidenceStatus)}
+                      </Badge>
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {result.subtopicScores && result.subtopicScores.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Subtopic Breakdown</CardTitle>
+                <CardDescription>
+                  Subtopic mastery requires at least 2 questions for MEASURED status.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {result.subtopicScores.map((st) => (
+                  <div
+                    key={st.subtopicId}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground truncate">{st.subtopicName}</p>
+                      <p className="text-muted-foreground">
+                        {Number(st.score).toFixed(1)}% ({st.correctCount}/{st.questionCount} correct)
+                      </p>
+                    </div>
+                    <span title={evidenceStatusDescription(st.evidenceStatus)}>
+                      <Badge variant={st.evidenceStatus === 'MEASURED' ? 'default' : 'secondary'}>
+                        {formatEvidenceStatusLabel(st.evidenceStatus)}
+                      </Badge>
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       {/* Question Review */}
       <div className="space-y-4">

@@ -5,11 +5,13 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Info,
   Loader2,
   Send,
 } from 'lucide-react'
 import { fetchAssessmentAttempt, submitAssessment } from '@/services/api'
 import { ApiError, type AssessmentAttempt } from '@/types/api'
+import { formatScopeTypeLabel } from '@/lib/assessment'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -134,7 +136,14 @@ export function AssessmentRunnerPage() {
       {/* Header & Progress */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">{attempt.roleName}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl font-semibold text-foreground">
+              {attempt.scopeLabel ?? attempt.roleName}
+            </h1>
+            {attempt.scopeType && (
+              <Badge variant="outline">{formatScopeTypeLabel(attempt.scopeType)}</Badge>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground">
             Question {currentIndex + 1} of {questions.length} · {answeredCount} answered (
             {progressPercent}%)
@@ -145,6 +154,13 @@ export function AssessmentRunnerPage() {
           Submit Assessment
         </Button>
       </div>
+
+      {attempt.coverageNotice && (
+        <div className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-foreground">
+          <Info className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+          <span>{attempt.coverageNotice}</span>
+        </div>
+      )}
 
       <div className="w-full h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
         <div

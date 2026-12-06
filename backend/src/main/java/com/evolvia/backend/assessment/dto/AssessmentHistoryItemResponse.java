@@ -1,5 +1,6 @@
 package com.evolvia.backend.assessment.dto;
 
+import com.evolvia.backend.assessment.entity.AssessmentScopeType;
 import com.evolvia.backend.assessment.entity.AttemptStatus;
 
 import java.math.BigDecimal;
@@ -11,6 +12,9 @@ public record AssessmentHistoryItemResponse(
         UUID attemptId,
         UUID roleId,
         String roleName,
+        AssessmentScopeType scopeType,
+        UUID scopeId,
+        String scopeLabel,
         AttemptStatus status,
         Instant startedAt,
         Instant submittedAt,
@@ -18,5 +22,5 @@ public record AssessmentHistoryItemResponse(
         int correctCount,
         BigDecimal overallScore,
         List<SkillScoreDto> skillScores
-) {}
-
+) {
+}

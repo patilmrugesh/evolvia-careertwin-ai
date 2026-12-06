@@ -37,3 +37,9 @@ Email valid and <=254 chars, password 12â€“72 UTF-8 bytes (BCrypt), fullName 1â€
 - `GET /api/v1/taxonomy/topics/{topicId}` -> `TopicDetailResponse` (topic metadata, `learningObjective`, `prerequisites`, reverse `unlocks`, ordered `subtopics`, and topic resources; `404 TOPIC_NOT_FOUND` if missing).
 - `GET /api/v1/taxonomy/subtopics/{subtopicId}` -> `SubtopicDetailResponse` (subtopic metadata, `learningObjective`, `prerequisites`, reverse `unlocks`, and subtopic/topic resources; `404 SUBTOPIC_NOT_FOUND` if missing).
 - `GET /api/v1/taxonomy/careers/{roleId}` -> `CareerTaxonomyResponse` (role skills ordered topologically by `REQUIRED` prerequisites + role weight tie-breaker, with skill competency and topic summaries; `404 CAREER_ROLE_NOT_FOUND` if missing).
+
+## V1.2 Granular Assessment Endpoints
+- `GET /api/v1/assessments/coverage?scopeType={COMPREHENSIVE|ROLE|SKILL|TOPIC|SUBTOPIC}&scopeId={uuid}` -> `AssessmentCoverageResponse` (available questions, `easyCount`/`mediumCount`/`hardCount`, `coveredTopics`/`totalTopics`, `minimumRecommendedForMeasured`, `canStart`).
+- `POST /api/v1/assessments/start` -> `AssessmentAttemptResponse` (supports legacy `{ roleId }` or granular `{ scopeType, scopeId, questionCount }`; rejects conflicting `roleId` and `scopeType`/`scopeId` with `400 VALIDATION_ERROR`; includes `scopeType`, `scopeId`, `scopeLabel`, `requestedQuestionCount`, `availableQuestionCount`, `coverageNotice`).
+- `POST /api/v1/assessments/submit` & `GET /api/v1/assessments/{attemptId}/results` -> `AssessmentResultResponse` (includes `evidenceStatus` on `skillScores` plus granular `topicScores` and `subtopicScores`).
+- `GET /actuator/info` -> public non-sensitive build/version metadata (`app.name`, `app.version`; `management.info.env.enabled=false`).

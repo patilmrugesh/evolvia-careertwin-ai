@@ -35,3 +35,9 @@
 - **V1.1 Playwright E2E & Responsive Verification**: Verified against production-built frontend + `evolvia-backend:v1.1-local` (`SPRING_PROFILES_ACTIVE=prod`) + PostgreSQL 16 across Scenarios 1–5 (new student onboarding, existing student with `MEASURED` skill vs `UNKNOWN` topic mastery, Java/Python/SQL/ML exploration with keyboard-accessible accordions, V1.0 assessment/career/roadmap/reload regression, `360px`/`390px`/`768px`/`1280px` with zero horizontal overflow and zero unexpected console errors).
 - **V1.1 512 MB Container Memory Measurement**: `docker run -m 512m --memory-swap 512m` with `SPRING_PROFILES_ACTIVE=prod` → idle **296.6 MiB / 512 MiB (57.94%)**, post-E2E workload **322.9 MiB / 512 MiB (63.07%)**, `RestartCount=0`, `OOMKilled=false`.
 
+
+## V1.2 Local Verification Summary (`release/v1.2.0`)
+- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **74/74** tests passed (including `QuestionSelectionEngineTest`, `GranularScoringServiceTest`, `GranularAssessmentControllerTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering fresh `V0_1`–`V11` and `V0_1`–`V6` → `V11` upgrade).
+- Rollback compatibility: `evolvia-backend:v1.1-local` started cleanly against `V11`-migrated PostgreSQL 16 (`SPRING_FLYWAY_ENABLED=false`) and passed registration, login, profile, 160-question assessment, and recommendations (`HTTP 200`).
+- Frontend: `npm test` -> **15/15** tests passed; `oxlint` -> **0 warnings, 0 errors**; `tsc -b && vite build` clean.
+- 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **304.9 MiB / 512 MiB (59.55%)** idle and **334.6 MiB / 512 MiB (65.36%)** post-workload; Playwright E2E verified Topic isolation, Skill `MEASURED` promotion, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.

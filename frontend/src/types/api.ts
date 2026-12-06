@@ -92,10 +92,39 @@ export interface AssessmentQuestion {
   options: QuestionOption[]
 }
 
+export type AssessmentScopeType = 'COMPREHENSIVE' | 'ROLE' | 'SKILL' | 'TOPIC' | 'SUBTOPIC'
+
+export interface StartAssessmentRequest {
+  roleId?: string | null
+  scopeType?: AssessmentScopeType
+  scopeId?: string | null
+  questionCount?: number | null
+}
+
+export interface AssessmentCoverage {
+  scopeType: AssessmentScopeType
+  scopeId: string | null
+  scopeName: string
+  availableQuestions: number
+  easyCount: number
+  mediumCount: number
+  hardCount: number
+  coveredTopics: number
+  totalTopics: number
+  minimumRecommendedForMeasured: number
+  canStart: boolean
+}
+
 export interface AssessmentAttempt {
   attemptId: string
   roleId: string | null
   roleName: string
+  scopeType?: AssessmentScopeType
+  scopeId?: string | null
+  scopeLabel?: string | null
+  requestedQuestionCount?: number | null
+  availableQuestionCount?: number
+  coverageNotice?: string | null
   status: AttemptStatus
   startedAt: string
   questions: AssessmentQuestion[]
@@ -116,6 +145,28 @@ export interface SkillScore {
   skillName: string
   score: number
   questionCount: number
+  evidenceStatus?: EvidenceStatus
+}
+
+export interface TopicScore {
+  topicId: string
+  skillId: string
+  topicName: string
+  score: number
+  questionCount: number
+  correctCount: number
+  evidenceStatus: EvidenceStatus
+}
+
+export interface SubtopicScore {
+  subtopicId: string
+  topicId: string
+  skillId: string
+  subtopicName: string
+  score: number
+  questionCount: number
+  correctCount: number
+  evidenceStatus: EvidenceStatus
 }
 
 export interface QuestionReview {
@@ -136,6 +187,9 @@ export interface AssessmentResult {
   attemptId: string
   roleId: string | null
   roleName: string
+  scopeType?: AssessmentScopeType
+  scopeId?: string | null
+  scopeLabel?: string | null
   status: AttemptStatus
   startedAt: string
   submittedAt: string
@@ -144,6 +198,8 @@ export interface AssessmentResult {
   unansweredCount: number
   overallScore: number
   skillScores: SkillScore[]
+  topicScores?: TopicScore[]
+  subtopicScores?: SubtopicScore[]
   questionReviews: QuestionReview[]
 }
 
@@ -151,6 +207,9 @@ export interface AssessmentHistoryItem {
   attemptId: string
   roleId: string | null
   roleName: string
+  scopeType?: AssessmentScopeType
+  scopeId?: string | null
+  scopeLabel?: string | null
   status: AttemptStatus
   startedAt: string
   submittedAt: string | null
@@ -224,7 +283,7 @@ export interface SkillGapAnalysisResponse {
 // ── Roadmap & Integrated Dashboard (V0.5) ─────────────────────────────────
 
 export type RoadmapStatus = 'ACTIVE' | 'ARCHIVED'
-export type EvidenceStatus = 'UNKNOWN' | 'MEASURED'
+export type EvidenceStatus = 'UNKNOWN' | 'INSUFFICIENT_EVIDENCE' | 'MEASURED'
 export type GenerationBasis = 'INITIAL' | 'REGENERATION'
 export type TaskType = 'ASSESS_FIRST' | 'LEARN' | 'PRACTICE' | 'MAINTAIN' | 'REASSESS'
 export type LearningTaskStatus =

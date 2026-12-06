@@ -20,7 +20,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
+  info:
+    env:
+      enabled: false
+
+info:
+  app:
+    name: evolvia-backend
+    version: 1.2.0
 
 app:
   cors:

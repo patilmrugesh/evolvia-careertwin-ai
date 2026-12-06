@@ -18,6 +18,9 @@
   - Rollback compatibility: `evolvia-backend:v1.1-local` with normal production Flyway configuration (`SPRING_PROFILES_ACTIVE=prod`) validated `V0_1`–`V12`, booted in `2.29s`, and passed registration, login, profile, `ROLE` assessment (`76` questions), history, and recommendations (`HTTP 200`). Staggered sequence: deploy Backend V1.2 first, then Frontend V1.2 (`V1.2` frontend on `V1.1` backend returns `400` on `/api/v1/assessments/coverage`).
   - Frontend: **15/15** unit tests passing (`npm test`), `oxlint` **0 warnings, 0 errors**, clean `tsc -b && vite build`.
   - 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **302.2 MiB / 512 MiB (59.02%)** idle and **318.2 MiB / 512 MiB (62.15%)** post-workload (`OOMKilled=false`, `RestartCount=0`); Playwright E2E on `http://localhost:5173` verified `V1.2` footer, Topic isolation, Skill `MEASURED` promotion, all pages, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.
+- **Disclosures & Release Notes**:
+  - User-approved V1.2-specific database backup waiver documented (production Neon held disposable test data only; data-loss risk accepted for V1.2).
+  - 160-question bank underwent automated structural validation only (no independent human peer review); `72` subtopics have 1 question and `6` have 0 questions; evidence thresholds are heuristic and do not establish mastery; V1.2 does not implement longitudinal mastery tracking; INR 0 free-tier cold-start limitations remain; local Docker memory is not a production capacity guarantee; backend-first deployment is required.
 
 ## [1.1.0] - 2026-12-02
 ### Released (V1.1.0 – Skill, Topic, Subtopic & Prerequisite Intelligence Foundation)

@@ -1,11 +1,17 @@
 # Evolvia – CareerTwin AI | SRS
-Status: proposed baseline; V1.0 presentation release in seven days.
+Status: V1.2.0 Release Candidate deployed to backend (`741965a`); domain-independent architecture with primary commercial focus on college placements, off-campus placements, and student employability.
 
 ## Purpose and USP
 Engineering students need actionable, individualized guidance connecting their current competencies to career requirements. Evolvia is an adaptive, mastery-driven Career Digital Twin platform that continuously guides each student toward their individual career goal. Core philosophy: *Same career. Different students. Different journeys. Continuous evolution.* The long-term learning cycle is: `Understand -> Assess -> Analyze -> Personalize -> Learn -> Reassess -> Adapt -> Advance -> Repeat`. Market uniqueness is not yet validated.
 
 ## Users and scope
-- **Implemented (V0.1–V0.5)**: Independent student registration, student profiling, 60-MCQ server-graded skill assessments, deterministic career recommendations & skill-gap intelligence across 3 roles (`Full Stack Developer`, `AI/ML Engineer`, `Data Analyst`), personalized learning roadmaps, curated 32-resource catalogue, template-generated AI tutoring prompts, continuous skill-level reassessment & regeneration loop, and integrated dashboard.
+- **Implemented (V0.1–V1.2)**: Independent student registration, student profiling, 160-MCQ curated bank across 10 skills / 40 topics / 120 subtopics (with 39 prerequisite edges), granular assessments (`COMPREHENSIVE`, `ROLE`, `SKILL`, `TOPIC`, `SUBTOPIC`) with immutable question versioning (`V10`–`V12`) and `question_group_id` exposure intelligence, heuristic evidence thresholds (`MEASURED`, `INSUFFICIENT_EVIDENCE`, `UNKNOWN`) where narrow `TOPIC`/`SUBTOPIC` quizzes never overwrite broad skill competency, deterministic career recommendations & skill-gap intelligence across 3 roles (`Full Stack Developer`, `AI/ML Engineer`, `Data Analyst`), personalized learning roadmaps, curated 32-resource catalogue, template-generated AI tutoring prompts, continuous skill-level reassessment & regeneration loop, and integrated dashboard.
+- **Explicit V1.2 Scope Limitations & Disclosures**:
+  - The 160-question bank has undergone automated structural validation (`0` structural defects) but not independent human technical peer review.
+  - `72` subtopics currently have only one question (`INSUFFICIENT_EVIDENCE` under `subtopicMinQuestions = 2`) and `6` subtopics have no questions.
+  - Evidence thresholds (`skillMinQuestions = 5`, `skillMinTopicCoverageRatio = 0.50`, `skillMinDistinctDifficulties = 2`, `topicMinQuestions = 3`, `subtopicMinQuestions = 2`) are heuristic and do not establish mastery; V1.2 does not implement longitudinal mastery tracking.
+  - Current infrastructure remains INR 0 free-tier (Render Free 512 MB, Cloudflare Pages, Neon Free) with cold-start spin-down limitations; local Docker memory measurements are not production capacity guarantees.
+  - Backend-first deployment is required for V1.2 (V1.2 frontend is incompatible with V1.1 backend); production V1.2 release used a user-authorized V1.2-specific backup waiver.
 - **Future Planned Scope (V2.0–V5.0, NOT implemented in V0.5)**:
   - *V2.0*: Topic-level mastery, targeted fresh assessments, retention testing, contextual AI mentor, and adaptive topic-level learning.
   - *V3.0*: Job market intelligence, emerging skill demand, market-aware adaptive learning, what-if career simulation, and practical/GitHub evidence.

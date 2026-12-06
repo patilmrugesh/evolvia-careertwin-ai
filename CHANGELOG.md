@@ -1,7 +1,7 @@
 # Changelog
 
-## [1.2.0-local] - 2026-12-06 (branch: `release/v1.2.0`, pending release)
-### Implemented Locally (V1.2 – Granular Assessment Engine & Question Bank Expansion)
+## [1.2.0] - 2026-12-07
+### Released (V1.2.0 – Granular Assessment Engine & 160-MCQ Bank)
 - **Additive Flyway Migrations (`V10`–`V12`)**:
   - `V10__granular_assessment_schema.sql`: Added question versioning & immutability (`question_group_id`, `version`, `provenance`, `review_status`, partial unique `uq_questions_group_published`, and PostgreSQL `prevent_published_question_mutation()` trigger); composite FK `(question_id, question_version)` on `assessment_answers`; single authoritative assessment scope (`scope_type`, `target_skill_id`, `target_topic_id`, `target_subtopic_id`, `requested_question_count`, `available_question_count`) with strict XOR `chk_assessment_attempts_scope_xor`; granular score tables `student_topic_scores` and `student_subtopic_scores`; and `student_skill_scores.evidence_status` (`MEASURED` | `INSUFFICIENT_EVIDENCE` | `UNKNOWN`).
   - `V11__question_bank_v12_expansion.sql`: Expanded curated MCQ bank from **60** to **160** published questions (**+100** questions; `4` questions per topic across all `40` topics; `53 EASY`, `67 MEDIUM`, `40 HARD`; `42` subtopics with `>= 2` questions, `72` with `1`, `6` uncovered).
@@ -18,7 +18,10 @@
   - Rollback compatibility: `evolvia-backend:v1.1-local` with normal production Flyway configuration (`SPRING_PROFILES_ACTIVE=prod`) validated `V0_1`–`V12`, booted in `2.29s`, and passed registration, login, profile, `ROLE` assessment (`76` questions), history, and recommendations (`HTTP 200`). Staggered sequence: deploy Backend V1.2 first, then Frontend V1.2 (`V1.2` frontend on `V1.1` backend returns `400` on `/api/v1/assessments/coverage`).
   - Frontend: **15/15** unit tests passing (`npm test`), `oxlint` **0 warnings, 0 errors**, clean `tsc -b && vite build`.
   - 512 MB Docker & Playwright E2E: `evolvia-backend:v1.2-local` under `-m 512m --memory-swap 512m` measured **302.2 MiB / 512 MiB (59.02%)** idle and **318.2 MiB / 512 MiB (62.15%)** post-workload (`OOMKilled=false`, `RestartCount=0`); Playwright E2E on `http://localhost:5173` verified `V1.2` footer, Topic isolation, Skill `MEASURED` promotion, all pages, `360px`/`390px`/`768px`/`1280px` responsiveness, and 0 page/5xx errors.
-- **Disclosures & Release Notes**:
+- **Production Deployment, Direct Neon SQL Audit & UAT**:
+  - Merged `release/v1.2.0` (`819d3c2`) → `master` (`741965a`, docs finalized on `master`), backend deployed first to Render (`https://evolvia-backend-wejf.onrender.com`, `/actuator/info` `1.2.0`), then frontend deployed to Cloudflare Pages (`https://evolvia-careertwin-ai.pages.dev`, `V1.2` footer) with auto-deployments restored.
+  - Direct Neon PostgreSQL 16 verification confirmed **13** successful Flyway migrations (`V0_1`–`V12`), `3` roles, `10` skills, `40` topics, `120` subtopics, `39` prerequisites, `160` published questions (`53 EASY`, `67 MEDIUM`, `40 HARD`), `32` learning resources, `35` users & `24` attempts preserved, `0` duplicate published groups, `0` duplicate active roadmaps, and `0` invalid scope combinations.
+  - Live production smoke tests (Playwright + same-origin proxy API), **19/19** local manual UAT checks, and **11/11** production manual UAT checks passed.
   - User-approved V1.2-specific database backup waiver documented (production Neon held disposable test data only; data-loss risk accepted for V1.2).
   - 160-question bank underwent automated structural validation only (no independent human peer review); `72` subtopics have 1 question and `6` have 0 questions; evidence thresholds are heuristic and do not establish mastery; V1.2 does not implement longitudinal mastery tracking; INR 0 free-tier cold-start limitations remain; local Docker memory is not a production capacity guarantee; backend-first deployment is required.
 

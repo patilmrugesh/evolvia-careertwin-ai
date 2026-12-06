@@ -1,7 +1,7 @@
 # Evolvia – CareerTwin AI
 
 **Evolvia – CareerTwin AI** is a cloud-deployed career intelligence platform for engineering students (*Same career. Different students. Different journeys. Continuous evolution.*).  
-**Current Release:** **`v1.1.0`** (Production) · **`release/v1.2.0`** (Local Release Candidate — Granular Assessment Engine & 160-MCQ Bank).
+**Current Release:** **`v1.2.0`** (Official V1.2 Granular Assessment Intelligence Release — INR 0 Free-Tier Production Deployment).
 
 ## Live Application
 - **Frontend (Cloudflare Pages + Same-Origin Proxy)**: https://evolvia-careertwin-ai.pages.dev
@@ -26,7 +26,7 @@ Engineering students often receive generic career advice disconnected from their
 ## Production Architecture & Technology Stack
 - **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router, Recharts, deployed on **Cloudflare Pages** with **Pages Functions** (`/api/*`, `/actuator/health`) for 1st-party same-origin cookies.
 - **Backend**: Java 21 LTS, Spring Boot 3.5.16, Spring Security, Spring Data JPA, Flyway, JJWT `0.12.6`, Maven, packaged in a 512 MB-tuned Docker container on **Render Free**.
-- **Database**: PostgreSQL 16 (`pgjdbc 42.7.15`) on **Neon Free** (`10` skills, `3` roles, `60` questions, `32` learning resources).
+- **Database**: Neon PostgreSQL 16 (`pgjdbc 42.7.15`) on **Neon Free** (Flyway `V0_1`–`V12`: `10` skills, `40` topics, `120` subtopics, `39` prerequisite edges, `3` roles, `160` published questions, `32` learning resources).
 
 ## Local Development & Docker Fallback
 ### Prerequisites

@@ -1,6 +1,9 @@
 package com.evolvia.backend.assessment.entity;
 
 import com.evolvia.backend.career.entity.CareerRole;
+import com.evolvia.backend.career.entity.Skill;
+import com.evolvia.backend.taxonomy.entity.SkillSubtopic;
+import com.evolvia.backend.taxonomy.entity.SkillTopic;
 import com.evolvia.backend.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -41,6 +44,29 @@ public class AssessmentAttempt {
     @JoinColumn(name = "role_id")
     private CareerRole role;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scope_type", nullable = false, length = 20)
+    private AssessmentScopeType scopeType = AssessmentScopeType.COMPREHENSIVE;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_skill_id")
+    private Skill targetSkill;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_topic_id")
+    private SkillTopic targetTopic;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_subtopic_id")
+    private SkillSubtopic targetSubtopic;
+
+    @Column(name = "requested_question_count")
+    private Integer requestedQuestionCount;
+
+    @Column(name = "selection_seed", length = 64)
+    private String selectionSeed;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private AttemptStatus status;
@@ -64,9 +90,22 @@ public class AssessmentAttempt {
         if (this.status == null) {
             this.status = AttemptStatus.STARTED;
         }
+        if (this.scopeType == null) {
+            this.scopeType = this.role != null ? AssessmentScopeType.ROLE : AssessmentScopeType.COMPREHENSIVE;
+        }
         if (this.startedAt == null) {
             this.startedAt = Instant.now();
         }
+    }
+
+    public UUID resolveScopeId() {
+        return switch (scopeType) {
+            case COMPREHENSIVE -> null;
+            case ROLE -> role != null ? role.getId() : null;
+            case SKILL -> targetSkill != null ? targetSkill.getId() : null;
+            case TOPIC -> targetTopic != null ? targetTopic.getId() : null;
+            case SUBTOPIC -> targetSubtopic != null ? targetSubtopic.getId() : null;
+        };
     }
 }
 

@@ -1,9 +1,12 @@
 package com.evolvia.backend.assessment.entity;
 
+import com.evolvia.backend.assessment.dto.EvidenceStatus;
 import com.evolvia.backend.career.entity.Skill;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -43,5 +46,13 @@ public class StudentSkillScore {
 
     @Column(name = "question_count", nullable = false)
     private Integer questionCount;
+
+    @Column(name = "correct_count")
+    private Integer correctCount;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "evidence_status", nullable = false, length = 30)
+    private EvidenceStatus evidenceStatus = EvidenceStatus.MEASURED;
 }
 

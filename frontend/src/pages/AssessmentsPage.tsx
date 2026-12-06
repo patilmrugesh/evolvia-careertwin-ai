@@ -1,16 +1,34 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   Clock,
   Info,
   Layers,
   Loader2,
   Play,
+  Target,
 } from 'lucide-react'
-import { fetchAssessmentHistory, fetchCareers, startAssessment } from '@/services/api'
-import { ApiError, type AssessmentHistoryItem, type CareerRole } from '@/types/api'
+import {
+  fetchAssessmentCoverage,
+  fetchAssessmentHistory,
+  fetchCareers,
+  fetchSkills,
+  fetchSkillTaxonomy,
+  startAssessment,
+} from '@/services/api'
+import {
+  ApiError,
+  type AssessmentCoverage,
+  type AssessmentHistoryItem,
+  type AssessmentScopeType,
+  type CareerRole,
+  type SkillSummary,
+  type TopicSummary,
+} from '@/types/api'
+import { formatScopeTypeLabel, parseScopeTypeParam } from '@/lib/assessment'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -20,8 +38,31 @@ import { Badge } from '@/components/ui/Badge'
  */
 export function AssessmentsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
 
+  const initialScope = parseScopeTypeParam(searchParams.get('scopeType')) ?? 'ROLE'
+  const initialScopeId = searchParams.get('scopeId')
+  const initialSkillId = searchParams.get('skillId')
+
+  const initialTopicId = searchParams.get('topicId')
+  const [activeTab, setActiveTab] = useState<AssessmentScopeType>(initialScope)
   const [careers, setCareers] = useState<CareerRole[]>([])
+  const [skills, setSkills] = useState<SkillSummary[]>([])
+  const [topics, setTopics] = useState<TopicSummary[]>([])
+  const [selectedSkillId, setSelectedSkillId] = useState<string>(
+    initialScope === 'SKILL' && initialScopeId ? initialScopeId : (initialSkillId ?? '')
+  )
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(
+    initialScope === 'TOPIC' && initialScopeId ? initialScopeId : (initialTopicId ?? '')
+  )
+  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string>(
+    initialScope === 'SUBTOPIC' && initialScopeId ? initialScopeId : ''
+  )
+  const [questionCount, setQuestionCount] = useState<string>('10')
+  const [coverageState, setCoverageState] = useState<{
+    key: string
+    data: AssessmentCoverage
+  } | null>(null)
   const [history, setHistory] = useState<AssessmentHistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [startingId, setStartingId] = useState<string | null>(null)
@@ -30,11 +71,15 @@ export function AssessmentsPage() {
   useEffect(() => {
     let cancelled = false
 
-    Promise.all([fetchCareers(), fetchAssessmentHistory()])
-      .then(([loadedCareers, loadedHistory]) => {
+    Promise.all([fetchCareers(), fetchAssessmentHistory(), fetchSkills()])
+      .then(([loadedCareers, loadedHistory, loadedSkills]) => {
         if (cancelled) return
         setCareers(loadedCareers)
         setHistory(loadedHistory)
+        setSkills(loadedSkills)
+        if (!selectedSkillId && loadedSkills.length > 0) {
+          setSelectedSkillId(loadedSkills[0].id)
+        }
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -46,13 +91,105 @@ export function AssessmentsPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [selectedSkillId])
+
+  useEffect(() => {
+    if (!selectedSkillId) return
+    let cancelled = false
+    fetchSkillTaxonomy(selectedSkillId)
+      .then((taxonomy) => {
+        if (cancelled) return
+        setTopics(taxonomy.topics)
+        const resolvedTopic =
+          taxonomy.topics.find((t) => t.id === selectedTopicId) ?? taxonomy.topics[0]
+        if (resolvedTopic && resolvedTopic.id !== selectedTopicId) {
+          setSelectedTopicId(resolvedTopic.id)
+        }
+        const subtopics = resolvedTopic?.subtopics ?? []
+        if (subtopics.length > 0 && !subtopics.some((st) => st.id === selectedSubtopicId)) {
+          setSelectedSubtopicId(subtopics[0].id)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTopics([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedSkillId, selectedTopicId, selectedSubtopicId])
+
+  const selectedTopic = topics.find((t) => t.id === selectedTopicId) ?? null
+  const availableSubtopics = selectedTopic?.subtopics ?? []
+
+  const previewScopeId =
+    activeTab === 'SKILL'
+      ? selectedSkillId
+      : activeTab === 'TOPIC'
+        ? selectedTopicId
+        : activeTab === 'SUBTOPIC'
+          ? selectedSubtopicId
+          : activeTab === 'COMPREHENSIVE'
+            ? null
+            : undefined
+  const previewKey =
+    previewScopeId === undefined ||
+    ((activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && !previewScopeId)
+      ? null
+      : `${activeTab}:${previewScopeId ?? 'ALL'}`
+  const coverage = previewKey && coverageState?.key === previewKey ? coverageState.data : null
+  const coverageLoading = Boolean(previewKey && coverageState?.key !== previewKey)
+
+  useEffect(() => {
+    if (!previewKey) return
+    let cancelled = false
+    fetchAssessmentCoverage(activeTab, previewScopeId)
+      .then((data) => {
+        if (!cancelled) setCoverageState({ key: previewKey, data })
+      })
+      .catch(() => {
+        // Keep previous state unset for this key
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, previewKey, previewScopeId])
+
+  function handleTabChange(nextTab: AssessmentScopeType) {
+    setActiveTab(nextTab)
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('scopeType', nextTab)
+    setSearchParams(nextParams, { replace: true })
+  }
 
   async function handleStart(roleId: string | null) {
     setErrorMessage(null)
     setStartingId(roleId ?? 'ALL')
     try {
       const attempt = await startAssessment(roleId)
+      navigate(`/assessments/${attempt.attemptId}`, { state: { attempt } })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'PROFILE_REQUIRED') {
+        navigate('/onboarding', { replace: true })
+        return
+      }
+      setErrorMessage(err instanceof Error ? err.message : 'Could not start assessment.')
+    } finally {
+      setStartingId(null)
+    }
+  }
+
+  async function handleStartScoped(scopeType: AssessmentScopeType, scopeId: string | null) {
+    setErrorMessage(null)
+    const key = `${scopeType}:${scopeId ?? 'ALL'}`
+    setStartingId(key)
+    try {
+      const parsedCount = questionCount === 'ALL' ? null : Number(questionCount)
+      const attempt = await startAssessment({
+        scopeType,
+        scopeId,
+        questionCount: parsedCount,
+      })
       navigate(`/assessments/${attempt.attemptId}`, { state: { attempt } })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'PROFILE_REQUIRED') {
@@ -121,79 +258,271 @@ export function AssessmentsPage() {
         </CardContent>
       </Card>
 
-      {/* Assessment Tracks */}
+      {/* Assessment Tracks & Granular Scope Selector */}
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Choose an Assessment</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {careers.map((role) => (
-            <Card key={role.id} className="flex flex-col justify-between">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle>{role.name}</CardTitle>
-                  <Badge variant="outline">{role.questionCount} MCQs</Badge>
-                </div>
-                <CardDescription>{role.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-1.5">
-                  {role.skills.map((s) => (
-                    <Badge key={s.skillId} variant="secondary">
-                      {s.skillName} ({Number(s.weight)}%)
-                    </Badge>
-                  ))}
-                </div>
-                <Button
-                  className="w-full"
-                  disabled={startingId !== null}
-                  onClick={() => void handleStart(role.id)}
-                >
-                  {startingId === role.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Play className="h-4 w-4" />
-                  )}
-                  Start {role.name} Assessment
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h2 className="text-lg font-semibold text-foreground">Choose an Assessment</h2>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Assessment scope">
+            {(
+              [
+                { id: 'ROLE', label: 'Career Track' },
+                { id: 'SKILL', label: 'By Skill' },
+                { id: 'TOPIC', label: 'By Topic' },
+                { id: 'SUBTOPIC', label: 'By Subtopic' },
+                { id: 'COMPREHENSIVE', label: 'Comprehensive' },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                variant={activeTab === tab.id ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => handleTabChange(tab.id)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+        </div>
 
-          {/* Comprehensive All-Skills Option */}
-          <Card className="flex flex-col justify-between border-primary/30">
+        {(activeTab === 'SKILL' ||
+          activeTab === 'TOPIC' ||
+          activeTab === 'SUBTOPIC' ||
+          activeTab === 'COMPREHENSIVE') && (
+          <Card className="border-primary/25">
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-primary" />
-                  Comprehensive Baseline
-                </CardTitle>
-                <Badge>All 10 Skills · 60 MCQs</Badge>
-              </div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                {activeTab === 'SKILL' && <Target className="h-4 w-4 text-primary" />}
+                {(activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
+                  <BookOpen className="h-4 w-4 text-primary" />
+                )}
+                {activeTab === 'COMPREHENSIVE' && <Layers className="h-4 w-4 text-primary" />}
+                {formatScopeTypeLabel(activeTab)} Assessment
+              </CardTitle>
               <CardDescription>
-                Evaluates every skill in the Evolvia catalogue across Backend, Frontend, Databases,
-                AI/ML, Analytics, and Git.
+                {activeTab === 'SKILL' &&
+                  'Practice or measure a single technical skill across its topics and difficulty levels.'}
+                {activeTab === 'TOPIC' &&
+                  'Drill into one topic without overwriting your broad skill competency in Career Match.'}
+                {activeTab === 'SUBTOPIC' &&
+                  'Target a specific subtopic without overwriting your broad skill competency in Career Match.'}
+                {activeTab === 'COMPREHENSIVE' &&
+                  'Balanced baseline across all 10 technical skills and 40 topics.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-xs text-muted-foreground">
-                Ideal when you want a complete baseline across all three career tracks before
-                comparing roles.
-              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
+                  <label className="space-y-1 text-xs font-medium text-foreground">
+                    <span>Skill</span>
+                    <select
+                      aria-label="Select skill"
+                      value={selectedSkillId}
+                      onChange={(e) => setSelectedSkillId(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {skills.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {(activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
+                  <label className="space-y-1 text-xs font-medium text-foreground">
+                    <span>Topic</span>
+                    <select
+                      aria-label="Select topic"
+                      value={selectedTopicId}
+                      onChange={(e) => setSelectedTopicId(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {topics.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {activeTab === 'SUBTOPIC' && (
+                  <label className="space-y-1 text-xs font-medium text-foreground">
+                    <span>Subtopic</span>
+                    <select
+                      aria-label="Select subtopic"
+                      value={selectedSubtopicId}
+                      onChange={(e) => setSelectedSubtopicId(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {availableSubtopics.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name} ({st.questionCount} MCQs)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <label className="space-y-1 text-xs font-medium text-foreground">
+                  <span>Question Count</span>
+                  <select
+                    aria-label="Select question count"
+                    value={questionCount}
+                    onChange={(e) => setQuestionCount(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  >
+                    <option value="5">5 questions (Quick)</option>
+                    <option value="10">10 questions (Standard)</option>
+                    <option value="15">15 questions (Deep)</option>
+                    <option value="20">20 questions (Extended)</option>
+                    <option value="ALL">All available</option>
+                  </select>
+                </label>
+              </div>
+
+              {coverageLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Checking curated question bank coverage...
+                </div>
+              ) : coverage ? (
+                <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">
+                      {coverage.scopeName} — {coverage.availableQuestions} curated MCQs available
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="outline">Easy: {coverage.easyCount}</Badge>
+                      <Badge variant="outline">Medium: {coverage.mediumCount}</Badge>
+                      <Badge variant="outline">Hard: {coverage.hardCount}</Badge>
+                      <Badge variant="secondary">
+                        Topics: {coverage.coveredTopics}/{coverage.totalTopics}
+                      </Badge>
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Minimum recommended for MEASURED evidence: {coverage.minimumRecommendedForMeasured}{' '}
+                    questions.{' '}
+                    {activeTab === 'TOPIC' || activeTab === 'SUBTOPIC'
+                      ? 'Topic and subtopic quizzes record granular scores only and never overwrite broad skill competency.'
+                      : 'Skill-level assessments update Career Match only when coverage and difficulty thresholds are met.'}
+                    {!coverage.canStart &&
+                      ' No published questions are currently available for this selection.'}
+                  </p>
+                </div>
+              ) : null}
+
               <Button
-                variant="outline"
-                className="w-full"
-                disabled={startingId !== null}
-                onClick={() => void handleStart(null)}
+                className="w-full sm:w-auto"
+                disabled={
+                  startingId !== null ||
+                  coverageLoading ||
+                  (coverage !== null && !coverage.canStart) ||
+                  (activeTab === 'SKILL' && !selectedSkillId) ||
+                  (activeTab === 'TOPIC' && !selectedTopicId) ||
+                  (activeTab === 'SUBTOPIC' && !selectedSubtopicId)
+                }
+                onClick={() =>
+                  void handleStartScoped(
+                    activeTab,
+                    activeTab === 'SKILL'
+                      ? selectedSkillId
+                      : activeTab === 'TOPIC'
+                        ? selectedTopicId
+                        : activeTab === 'SUBTOPIC'
+                          ? selectedSubtopicId
+                          : null
+                  )
+                }
               >
-                {startingId === 'ALL' ? (
+                {startingId?.startsWith(`${activeTab}:`) ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
-                Start Comprehensive Assessment
+                Start {formatScopeTypeLabel(activeTab)} Assessment
               </Button>
             </CardContent>
           </Card>
-        </div>
+        )}
+
+        {activeTab === 'ROLE' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {careers.map((role) => (
+              <Card key={role.id} className="flex flex-col justify-between">
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle>{role.name}</CardTitle>
+                    <Badge variant="outline">{role.questionCount} MCQs</Badge>
+                  </div>
+                  <CardDescription>{role.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {role.skills.map((s) => (
+                      <Badge key={s.skillId} variant="secondary">
+                        {s.skillName} ({Number(s.weight)}%)
+                      </Badge>
+                    ))}
+                  </div>
+                  <Button
+                    className="w-full"
+                    disabled={startingId !== null}
+                    onClick={() => void handleStart(role.id)}
+                  >
+                    {startingId === role.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Play className="h-4 w-4" />
+                    )}
+                    Start {role.name} Assessment
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+
+            {/* Comprehensive All-Skills Option */}
+            <Card className="flex flex-col justify-between border-primary/30">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-primary" />
+                    Comprehensive Baseline
+                  </CardTitle>
+                  <Badge>All 10 Skills · 160 Bank</Badge>
+                </div>
+                <CardDescription>
+                  Evaluates every skill in the Evolvia catalogue across Backend, Frontend, Databases,
+                  AI/ML, Analytics, and Git.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  Ideal when you want a complete baseline across all three career tracks before
+                  comparing roles.
+                </p>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  disabled={startingId !== null}
+                  onClick={() => void handleStart(null)}
+                >
+                  {startingId === 'ALL' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
+                  Start Comprehensive Assessment
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </div>
 
       {/* Assessment History */}
@@ -216,7 +545,12 @@ export function AssessmentsPage() {
                 <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-sm text-foreground">{item.roleName}</span>
+                      <span className="font-medium text-sm text-foreground">
+                        {item.scopeLabel ?? item.roleName}
+                      </span>
+                      {item.scopeType && (
+                        <Badge variant="outline">{formatScopeTypeLabel(item.scopeType)}</Badge>
+                      )}
                       <Badge variant={item.status === 'SUBMITTED' ? 'default' : 'outline'}>
                         {item.status}
                       </Badge>

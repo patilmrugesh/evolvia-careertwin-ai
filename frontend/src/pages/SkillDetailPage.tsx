@@ -10,12 +10,14 @@ import {
   GitBranch,
   Layers,
   Loader2,
+  Play,
   ShieldCheck,
   Target,
 } from 'lucide-react'
 import { fetchSkillTaxonomy } from '@/services/api'
 import { ApiError, type PrerequisiteNode, type SkillTaxonomy, type TopicSummary } from '@/types/api'
 import { formatTaxonomyLoadError } from '@/lib/taxonomy'
+import { formatEvidenceStatusLabel } from '@/lib/assessment'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -157,6 +159,12 @@ export function SkillDetailPage() {
               ) : (
                 <Badge variant="secondary">Skill Score: Not yet measured (UNKNOWN)</Badge>
               )}
+              <Link to={`/assessments?scopeType=SKILL&scopeId=${taxonomy.id}`}>
+                <Button size="sm">
+                  <Play className="h-3.5 w-3.5" />
+                  Assess Skill
+                </Button>
+              </Link>
             </div>
           </div>
 
@@ -182,7 +190,7 @@ export function SkillDetailPage() {
             Topics &amp; Subtopics (Prerequisite Order)
           </h2>
           <p className="text-xs text-muted-foreground">
-            Topic-level mastery is marked <span className="font-medium text-foreground">UNKNOWN</span> until topic-granular scoring is added.
+            Topic mastery reflects your latest granular or skill-level evidence (MEASURED, INSUFFICIENT EVIDENCE, or UNKNOWN).
           </p>
         </div>
 
@@ -206,8 +214,11 @@ export function SkillDetailPage() {
                     <Badge variant="outline" className="text-[11px]">
                       {topic.difficulty}
                     </Badge>
-                    <Badge variant="secondary" className="text-[11px]">
-                      Topic Mastery: {topic.masteryStatus}
+                    <Badge
+                      variant={topic.masteryStatus === 'MEASURED' ? 'default' : 'secondary'}
+                      className="text-[11px]"
+                    >
+                      Topic Mastery: {formatEvidenceStatusLabel(topic.masteryStatus)}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
                       {topic.subtopics.length} subtopics · {topic.questionCount} questions
@@ -223,6 +234,19 @@ export function SkillDetailPage() {
 
               {isOpen && (
                 <div id={panelId} className="space-y-4 border-t border-border bg-muted/20 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      Practice or assess this topic directly without overwriting broad skill competency.
+                    </span>
+                    <Link
+                      to={`/assessments?scopeType=TOPIC&scopeId=${topic.id}&skillId=${taxonomy.id}`}
+                    >
+                      <Button variant="outline" size="sm">
+                        <Play className="h-3.5 w-3.5" />
+                        Assess Topic
+                      </Button>
+                    </Link>
+                  </div>
                   <div className="rounded-md border border-border bg-background p-3">
                     <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                       <Target className="h-3.5 w-3.5" />
@@ -276,6 +300,17 @@ export function SkillDetailPage() {
                           {sub.prerequisites.length > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1 border-t border-border pt-2">
                               {sub.prerequisites.map(renderPrereqBadge)}
+                            </div>
+                          )}
+                          {sub.questionCount > 0 && (
+                            <div className="mt-2 border-t border-border pt-2">
+                              <Link
+                                to={`/assessments?scopeType=SUBTOPIC&scopeId=${sub.id}&skillId=${taxonomy.id}&topicId=${topic.id}`}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                              >
+                                <Play className="h-3 w-3" />
+                                Assess Subtopic
+                              </Link>
                             </div>
                           )}
                         </div>

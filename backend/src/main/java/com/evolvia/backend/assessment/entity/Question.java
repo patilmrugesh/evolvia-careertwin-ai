@@ -35,6 +35,13 @@ public class Question {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
+    @Column(name = "question_group_id", nullable = false, updatable = false)
+    private UUID questionGroupId;
+
+    @Builder.Default
+    @Column(name = "version", nullable = false, updatable = false)
+    private Integer version = 1;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "skill_id", nullable = false)
     private Skill skill;
@@ -51,6 +58,24 @@ public class Question {
     @Column(name = "difficulty", nullable = false, length = 20)
     private Difficulty difficulty;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "question_type", nullable = false, length = 30)
+    private QuestionType questionType = QuestionType.MCQ_SINGLE;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "provenance", nullable = false, length = 30)
+    private QuestionProvenance provenance = QuestionProvenance.CURATED;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_status", nullable = false, length = 30)
+    private QuestionReviewStatus reviewStatus = QuestionReviewStatus.PUBLISHED;
+
+    @Column(name = "learning_objective", columnDefinition = "text")
+    private String learningObjective;
+
     @Column(name = "prompt", nullable = false, columnDefinition = "text")
     private String prompt;
 
@@ -66,5 +91,31 @@ public class Question {
 
     @Column(name = "active", nullable = false)
     private boolean active;
+
+    @jakarta.persistence.PrePersist
+    void onCreate() {
+        if (this.id == null) {
+            this.id = UUID.randomUUID();
+        }
+        if (this.questionGroupId == null) {
+            this.questionGroupId = this.id;
+        }
+        if (this.version == null) {
+            this.version = 1;
+        }
+        if (this.questionType == null) {
+            this.questionType = QuestionType.MCQ_SINGLE;
+        }
+        if (this.provenance == null) {
+            this.provenance = QuestionProvenance.CURATED;
+        }
+        if (this.reviewStatus == null) {
+            this.reviewStatus = QuestionReviewStatus.PUBLISHED;
+        }
+    }
+
+    public void markSuperseded() {
+        this.reviewStatus = QuestionReviewStatus.SUPERSEDED;
+    }
 }
 

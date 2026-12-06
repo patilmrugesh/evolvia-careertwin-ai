@@ -20,8 +20,10 @@ public interface StudentSkillScoreRepository extends JpaRepository<StudentSkillS
     List<StudentSkillScore> findByIdAttemptIdInOrderBySkillNameAsc(Collection<UUID> attemptIds);
 
     /**
-     * Fetches all measured skill scores across SUBMITTED attempts for a user in a single query,
+     * Fetches all sufficiently measured skill scores across SUBMITTED broad-scope
+     * (COMPREHENSIVE, ROLE, or sufficiently covered SKILL) attempts for a user,
      * ordered newest-first with deterministic attempt-ID tie-breaking.
+     * Narrow TOPIC and SUBTOPIC attempts never overwrite broad skill competency.
      */
     @Query("""
             SELECT s FROM StudentSkillScore s
@@ -29,6 +31,12 @@ public interface StudentSkillScoreRepository extends JpaRepository<StudentSkillS
             JOIN FETCH s.attempt a
             WHERE a.user.id = :userId
               AND a.status = com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
+              AND s.evidenceStatus = com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+              AND a.scopeType IN (
+                  com.evolvia.backend.assessment.entity.AssessmentScopeType.COMPREHENSIVE,
+                  com.evolvia.backend.assessment.entity.AssessmentScopeType.ROLE,
+                  com.evolvia.backend.assessment.entity.AssessmentScopeType.SKILL
+              )
             ORDER BY a.submittedAt DESC, a.id DESC
             """)
     List<StudentSkillScore> findSubmittedScoresForUserOrderByLatest(@Param("userId") UUID userId);

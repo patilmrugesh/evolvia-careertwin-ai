@@ -1,7 +1,11 @@
 package com.evolvia.backend.taxonomy.service;
 
 import com.evolvia.backend.assessment.dto.ResolvedSkillCompetency;
+import com.evolvia.backend.assessment.entity.StudentSubtopicScore;
+import com.evolvia.backend.assessment.entity.StudentTopicScore;
 import com.evolvia.backend.assessment.repository.QuestionRepository;
+import com.evolvia.backend.assessment.repository.StudentSubtopicScoreRepository;
+import com.evolvia.backend.assessment.repository.StudentTopicScoreRepository;
 import com.evolvia.backend.assessment.service.CompetencyResolutionService;
 import com.evolvia.backend.career.entity.CareerRole;
 import com.evolvia.backend.career.entity.RoleSkill;
@@ -63,6 +67,8 @@ public class TaxonomyService {
     private final ConceptPrerequisiteRepository conceptPrerequisiteRepository;
     private final LearningResourceRepository learningResourceRepository;
     private final QuestionRepository questionRepository;
+    private final StudentTopicScoreRepository studentTopicScoreRepository;
+    private final StudentSubtopicScoreRepository studentSubtopicScoreRepository;
     private final CompetencyResolutionService competencyResolutionService;
     private final PrerequisiteGraphService prerequisiteGraphService;
 
@@ -153,6 +159,15 @@ public class TaxonomyService {
             }
         }
 
+        Map<UUID, String> topicMasteryById = new HashMap<>();
+        for (StudentTopicScore ts : studentTopicScoreRepository.findSubmittedTopicScoresForSkillOrderByLatest(userId, skillId)) {
+            topicMasteryById.putIfAbsent(ts.getTopic().getId(), ts.getEvidenceStatus().name());
+        }
+        Map<UUID, String> subtopicMasteryById = new HashMap<>();
+        for (StudentSubtopicScore sts : studentSubtopicScoreRepository.findSubmittedSubtopicScoresForSkillOrderByLatest(userId, skillId)) {
+            subtopicMasteryById.putIfAbsent(sts.getSubtopic().getId(), sts.getEvidenceStatus().name());
+        }
+
         List<TopicSummaryResponse> topicResponses = orderedTopics.stream()
                 .map(topic -> toTopicSummary(
                         topic,
@@ -160,7 +175,9 @@ public class TaxonomyService {
                         resourcesByTopic.getOrDefault(topic.getId(), List.of()),
                         prereqsByTarget,
                         edges,
-                        questionCounts
+                        questionCounts,
+                        topicMasteryById,
+                        subtopicMasteryById
                 ))
                 .toList();
 
@@ -365,6 +382,18 @@ public class TaxonomyService {
             Map<ConceptKey, List<PrerequisiteNodeResponse>> prereqsByTarget,
             List<DependencyEdge> edges,
             QuestionCounts questionCounts) {
+        return toTopicSummary(topic, subtopics, resources, prereqsByTarget, edges, questionCounts, Map.of(), Map.of());
+    }
+
+    private TopicSummaryResponse toTopicSummary(
+            SkillTopic topic,
+            List<SkillSubtopic> subtopics,
+            List<TaxonomyLearningResourceResponse> resources,
+            Map<ConceptKey, List<PrerequisiteNodeResponse>> prereqsByTarget,
+            List<DependencyEdge> edges,
+            QuestionCounts questionCounts,
+            Map<UUID, String> topicMasteryById,
+            Map<UUID, String> subtopicMasteryById) {
         List<SkillSubtopic> orderedSubtopics = prerequisiteGraphService.topologicalSortSameType(
                 subtopics,
                 SkillSubtopic::getId,
@@ -375,7 +404,7 @@ public class TaxonomyService {
         );
 
         List<SubtopicSummaryResponse> subtopicDtos = orderedSubtopics.stream()
-                .map(st -> toSubtopicSummary(st, prereqsByTarget, questionCounts))
+                .map(st -> toSubtopicSummary(st, prereqsByTarget, questionCounts, subtopicMasteryById))
                 .toList();
 
         return new TopicSummaryResponse(
@@ -388,7 +417,7 @@ public class TaxonomyService {
                 topic.getDifficulty().name(),
                 topic.getDisplayOrder(),
                 questionCounts.topicCounts().getOrDefault(topic.getId(), 0L),
-                UNKNOWN_STATUS,
+                topicMasteryById.getOrDefault(topic.getId(), UNKNOWN_STATUS),
                 prereqsByTarget.getOrDefault(new ConceptKey(ConceptType.TOPIC, topic.getId()), List.of()),
                 subtopicDtos,
                 List.copyOf(resources)
@@ -399,6 +428,14 @@ public class TaxonomyService {
             SkillSubtopic subtopic,
             Map<ConceptKey, List<PrerequisiteNodeResponse>> prereqsByTarget,
             QuestionCounts questionCounts) {
+        return toSubtopicSummary(subtopic, prereqsByTarget, questionCounts, Map.of());
+    }
+
+    private SubtopicSummaryResponse toSubtopicSummary(
+            SkillSubtopic subtopic,
+            Map<ConceptKey, List<PrerequisiteNodeResponse>> prereqsByTarget,
+            QuestionCounts questionCounts,
+            Map<UUID, String> subtopicMasteryById) {
         return new SubtopicSummaryResponse(
                 subtopic.getId(),
                 subtopic.getSkill().getId(),
@@ -410,7 +447,7 @@ public class TaxonomyService {
                 subtopic.getDifficulty().name(),
                 subtopic.getDisplayOrder(),
                 questionCounts.subtopicCounts().getOrDefault(subtopic.getId(), 0L),
-                UNKNOWN_STATUS,
+                subtopicMasteryById.getOrDefault(subtopic.getId(), UNKNOWN_STATUS),
                 prereqsByTarget.getOrDefault(new ConceptKey(ConceptType.SUBTOPIC, subtopic.getId()), List.of())
         );
     }

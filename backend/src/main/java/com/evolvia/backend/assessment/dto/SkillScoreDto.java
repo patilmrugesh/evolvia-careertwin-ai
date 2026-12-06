@@ -7,6 +7,10 @@ public record SkillScoreDto(
         UUID skillId,
         String skillName,
         BigDecimal score,
-        int questionCount
-) {}
-
+        int questionCount,
+        EvidenceStatus evidenceStatus
+) {
+    public SkillScoreDto(UUID skillId, String skillName, BigDecimal score, int questionCount) {
+        this(skillId, skillName, score, questionCount, EvidenceStatus.MEASURED);
+    }
+}

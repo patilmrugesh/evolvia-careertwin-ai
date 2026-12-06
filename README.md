@@ -1,7 +1,7 @@
 # Evolvia – CareerTwin AI
 
 **Evolvia – CareerTwin AI** is a cloud-deployed career intelligence platform for engineering students (*Same career. Different students. Different journeys. Continuous evolution.*).  
-**Current Release:** **`v1.1.0`** (Official V1.1 Taxonomy & Prerequisite Intelligence Release — INR 0 Free-Tier Production Deployment).
+**Current Release:** **`v1.1.0`** (Production) · **`release/v1.2.0`** (Local Release Candidate — Granular Assessment Engine & 160-MCQ Bank).
 
 ## Live Application
 - **Frontend (Cloudflare Pages + Same-Origin Proxy)**: https://evolvia-careertwin-ai.pages.dev
@@ -39,10 +39,9 @@ cp .env.example .env
 docker compose up -d postgres
 docker compose ps
 ```
-Backend (ensure `JAVA_HOME` points to Java 21):
+Backend (ensure `JAVA_HOME` points to Java 21; `scripts/dev-backend.sh` also checks that port `8080` is free before starting):
 ```sh
-set -a && . ./.env && set +a
-cd backend && ./mvnw spring-boot:run
+bash scripts/dev-backend.sh
 ```
 Frontend (in a second terminal):
 ```sh

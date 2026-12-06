@@ -11,7 +11,10 @@ import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService;
 import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService.ConceptKey;
 import com.evolvia.backend.taxonomy.service.PrerequisiteGraphService.DependencyEdge;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(properties = {
         "spring.flyway.enabled=true",
         "spring.jpa.hibernate.ddl-auto=validate",
@@ -62,6 +66,7 @@ class TaxonomyMigrationAndIntegrityTest {
     @Autowired private PrerequisiteGraphService prerequisiteGraphService;
 
     @Test
+    @Order(1)
     void freshPostgres16Migration_seedsExpectedCountsAndValidAcyclicDag() {
         Integer skillCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM skills", Integer.class);
         Integer roleCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM career_roles", Integer.class);
@@ -74,10 +79,15 @@ class TaxonomyMigrationAndIntegrityTest {
 
         assertThat(skillCount).isEqualTo(10);
         assertThat(roleCount).isEqualTo(3);
-        assertThat(questionCount).isEqualTo(60);
+        assertThat(questionCount).isEqualTo(160);
         assertThat(resourceCount).isEqualTo(32);
         assertThat(mappedResourceCount).isEqualTo(18);
-        assertThat(mappedQuestionCount).isEqualTo(60);
+        assertThat(mappedQuestionCount).isEqualTo(160);
+
+        Integer minPerTopic = jdbcTemplate.queryForObject(
+                "SELECT MIN(cnt) FROM (SELECT COUNT(q.id) AS cnt FROM skill_topics st LEFT JOIN questions q ON q.topic_id = st.id AND q.review_status = 'PUBLISHED' GROUP BY st.id) t",
+                Integer.class);
+        assertThat(minPerTopic).isEqualTo(4);
 
         assertThat(skillTopicRepository.countByActiveTrue()).isEqualTo(40);
         assertThat(skillSubtopicRepository.countByActiveTrue()).isEqualTo(120);
@@ -104,6 +114,7 @@ class TaxonomyMigrationAndIntegrityTest {
     }
 
     @Test
+    @Order(2)
     void databaseConstraints_rejectInvalidHierarchyDanglingRefsDuplicatesAndSelfLoops() {
         UUID skillJava = UUID.fromString("22222222-2222-2222-2222-222222222201");
         UUID skillJs = UUID.fromString("22222222-2222-2222-2222-222222222202");
@@ -112,10 +123,15 @@ class TaxonomyMigrationAndIntegrityTest {
         UUID jsTopicId = jdbcTemplate.queryForObject(
                 "SELECT id FROM skill_topics WHERE slug = 'js.fundamentals'", UUID.class);
 
-        // 1. Cross-skill topic mismatch on questions rejected by composite FK
+        // 1. Cross-skill topic mismatch on questions rejected by composite FK (via DRAFT insert)
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "UPDATE questions SET topic_id = ? WHERE skill_id = ? AND id = ?",
-                jsTopicId, skillJava, UUID.fromString("33333333-0001-0001-0001-000000000001")
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 1, ?, ?, 'EASY', 'Cross-skill', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'DRAFT', true)
+                """,
+                UUID.randomUUID(), UUID.randomUUID(), skillJava, jsTopicId
         )).hasMessageContaining("fk_questions_topic_skill");
 
         // 2. Duplicate topic slug rejected
@@ -166,8 +182,13 @@ class TaxonomyMigrationAndIntegrityTest {
                 UUID.class, skillJava, javaTopicId);
 
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "UPDATE questions SET topic_id = NULL, subtopic_id = ? WHERE id = ?",
-                javaSubtopicId, UUID.fromString("33333333-0001-0001-0001-000000000001")
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, subtopic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 1, ?, NULL, ?, 'EASY', 'Null topic', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'DRAFT', true)
+                """,
+                UUID.randomUUID(), UUID.randomUUID(), skillJava, javaSubtopicId
         )).hasMessageContaining("chk_questions_hierarchy");
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -177,8 +198,13 @@ class TaxonomyMigrationAndIntegrityTest {
 
         // 7. Cross-topic subtopic mismatch rejected by composite FK
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "UPDATE questions SET topic_id = ?, subtopic_id = ? WHERE id = ?",
-                otherJavaTopicId, javaSubtopicId, UUID.fromString("33333333-0001-0001-0001-000000000001")
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, subtopic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 1, ?, ?, ?, 'EASY', 'Cross-topic', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'DRAFT', true)
+                """,
+                UUID.randomUUID(), UUID.randomUUID(), skillJava, otherJavaTopicId, javaSubtopicId
         )).hasMessageContaining("fk_questions_subtopic_hierarchy");
 
         // 8. Duplicate prerequisite edge (with nullable columns) rejected by unique expression index
@@ -194,6 +220,75 @@ class TaxonomyMigrationAndIntegrityTest {
                 existingTopicEdge.get("target_topic_id"),
                 existingTopicEdge.get("prerequisite_topic_id")
         )).hasMessageContaining("uq_concept_prerequisites_edge");
+
+        // 9. Historical question content immutability enforced by DB trigger (PUBLISHED -> SUPERSEDED -> ARCHIVED)
+        UUID existingQId = UUID.fromString("33333333-0001-0001-0001-000000000001");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET prompt = 'Tampered prompt' WHERE id = ?",
+                existingQId
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "DELETE FROM questions WHERE id = ?",
+                existingQId
+        )).hasMessageContaining("cannot be deleted");
+
+        // 10. At most one PUBLISHED version per question_group_id enforced by partial unique index
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 2, ?, ?, 'EASY', 'V2', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'PUBLISHED', true)
+                """,
+                UUID.randomUUID(), existingQId, skillJava, javaTopicId
+        )).hasMessageContaining("uq_questions_group_published");
+
+        // 11. Transitioning a fresh question PUBLISHED -> SUPERSEDED -> ARCHIVED keeps all content/taxonomy immutable and forbids DELETE or re-publish
+        UUID lifecycleQId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO questions (
+                    id, question_group_id, version, skill_id, topic_id, difficulty,
+                    prompt, options, correct_option_id, explanation, review_status, active
+                ) VALUES (?, ?, 1, ?, ?, 'EASY', 'Lifecycle Q', '[{"id":"A","text":"A"}]'::jsonb, 'A', 'Exp', 'PUBLISHED', true)
+                """,
+                lifecycleQId, lifecycleQId, skillJava, javaTopicId
+        );
+        jdbcTemplate.update("UPDATE questions SET review_status = 'SUPERSEDED' WHERE id = ?", lifecycleQId);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET explanation = 'Tampered explanation' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET review_status = 'PUBLISHED' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be re-published");
+
+        jdbcTemplate.update("UPDATE questions SET review_status = 'ARCHIVED' WHERE id = ?", lifecycleQId);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET correct_option_id = 'B' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("Historical question content and taxonomy are immutable");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE questions SET review_status = 'PUBLISHED' WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be re-published");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "DELETE FROM questions WHERE id = ?",
+                lifecycleQId
+        )).hasMessageContaining("cannot be deleted");
+
+        // 11. Assessment attempt XOR scope check rejects invalid combinations
+        UUID testUserId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, password_hash, role) VALUES (?, 'scopechk@evolvia.dev', '$2a$10$hash', 'STUDENT')",
+                testUserId);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO assessment_attempts (id, user_id, scope_type, target_skill_id, target_topic_id, status) VALUES (?, ?, 'SKILL', ?, ?, 'STARTED')",
+                UUID.randomUUID(), testUserId, skillJava, javaTopicId
+        )).hasMessageContaining("chk_assessment_attempts_scope_xor");
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", testUserId);
     }
 
     @Test

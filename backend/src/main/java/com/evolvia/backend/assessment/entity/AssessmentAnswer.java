@@ -35,6 +35,10 @@ public class AssessmentAnswer {
     @JoinColumn(name = "question_id", nullable = false)
     private Question question;
 
+    @Builder.Default
+    @Column(name = "question_version", nullable = false, updatable = false)
+    private Integer questionVersion = 1;
+
     @Column(name = "selected_option_id", length = 30)
     private String selectedOptionId;
 

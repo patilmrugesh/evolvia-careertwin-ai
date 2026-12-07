@@ -28,7 +28,12 @@ import {
   type SkillSummary,
   type TopicSummary,
 } from '@/types/api'
-import { formatScopeTypeLabel, parseScopeTypeParam } from '@/lib/assessment'
+import {
+  buildAssessmentScopeParams,
+  formatScopeTypeLabel,
+  isGranularScope,
+  resolveAssessmentSelectionFromSearchParams,
+} from '@/lib/assessment'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -40,24 +45,14 @@ export function AssessmentsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const initialScope = parseScopeTypeParam(searchParams.get('scopeType')) ?? 'ROLE'
-  const initialScopeId = searchParams.get('scopeId')
-  const initialSkillId = searchParams.get('skillId')
-
-  const initialTopicId = searchParams.get('topicId')
-  const [activeTab, setActiveTab] = useState<AssessmentScopeType>(initialScope)
+  const initialSelection = resolveAssessmentSelectionFromSearchParams(searchParams)
+  const [activeTab, setActiveTab] = useState<AssessmentScopeType>(initialSelection.scopeType)
   const [careers, setCareers] = useState<CareerRole[]>([])
   const [skills, setSkills] = useState<SkillSummary[]>([])
   const [topics, setTopics] = useState<TopicSummary[]>([])
-  const [selectedSkillId, setSelectedSkillId] = useState<string>(
-    initialScope === 'SKILL' && initialScopeId ? initialScopeId : (initialSkillId ?? '')
-  )
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(
-    initialScope === 'TOPIC' && initialScopeId ? initialScopeId : (initialTopicId ?? '')
-  )
-  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string>(
-    initialScope === 'SUBTOPIC' && initialScopeId ? initialScopeId : ''
-  )
+  const [selectedSkillId, setSelectedSkillId] = useState<string>(initialSelection.skillId)
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(initialSelection.topicId)
+  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string>(initialSelection.subtopicId)
   const [questionCount, setQuestionCount] = useState<string>('10')
   const [coverageState, setCoverageState] = useState<{
     key: string
@@ -77,9 +72,7 @@ export function AssessmentsPage() {
         setCareers(loadedCareers)
         setHistory(loadedHistory)
         setSkills(loadedSkills)
-        if (!selectedSkillId && loadedSkills.length > 0) {
-          setSelectedSkillId(loadedSkills[0].id)
-        }
+        setSelectedSkillId((prev) => prev || loadedSkills[0]?.id || '')
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -91,7 +84,7 @@ export function AssessmentsPage() {
     return () => {
       cancelled = true
     }
-  }, [selectedSkillId])
+  }, [])
 
   useEffect(() => {
     if (!selectedSkillId) return
@@ -100,15 +93,23 @@ export function AssessmentsPage() {
       .then((taxonomy) => {
         if (cancelled) return
         setTopics(taxonomy.topics)
-        const resolvedTopic =
-          taxonomy.topics.find((t) => t.id === selectedTopicId) ?? taxonomy.topics[0]
-        if (resolvedTopic && resolvedTopic.id !== selectedTopicId) {
-          setSelectedTopicId(resolvedTopic.id)
-        }
-        const subtopics = resolvedTopic?.subtopics ?? []
-        if (subtopics.length > 0 && !subtopics.some((st) => st.id === selectedSubtopicId)) {
-          setSelectedSubtopicId(subtopics[0].id)
-        }
+        setSelectedTopicId((prevTopicId) => {
+          if (prevTopicId && taxonomy.topics.some((t) => t.id === prevTopicId)) {
+            return prevTopicId
+          }
+          return activeTab === 'TOPIC' || activeTab === 'SUBTOPIC'
+            ? (taxonomy.topics[0]?.id ?? '')
+            : ''
+        })
+        setSelectedSubtopicId((prevSubId) => {
+          const targetTopic =
+            taxonomy.topics.find((t) => t.id === selectedTopicId) ?? taxonomy.topics[0]
+          const subtopics = targetTopic?.subtopics ?? []
+          if (prevSubId && subtopics.some((st) => st.id === prevSubId)) {
+            return prevSubId
+          }
+          return activeTab === 'SUBTOPIC' ? (subtopics[0]?.id ?? '') : ''
+        })
       })
       .catch(() => {
         if (!cancelled) setTopics([])
@@ -116,7 +117,9 @@ export function AssessmentsPage() {
     return () => {
       cancelled = true
     }
-  }, [selectedSkillId, selectedTopicId, selectedSubtopicId])
+    // Re-fetch taxonomy only when the selected skill changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSkillId])
 
   const selectedTopic = topics.find((t) => t.id === selectedTopicId) ?? null
   const availableSubtopics = selectedTopic?.subtopics ?? []
@@ -155,11 +158,79 @@ export function AssessmentsPage() {
     }
   }, [activeTab, previewKey, previewScopeId])
 
+  function syncScopeUrl(
+    nextScope: AssessmentScopeType,
+    nextSkillId: string,
+    nextTopicId: string,
+    nextSubtopicId: string
+  ) {
+    setSearchParams(
+      buildAssessmentScopeParams({
+        scopeType: nextScope,
+        skillId: nextSkillId,
+        topicId: nextTopicId,
+        subtopicId: nextSubtopicId,
+      }),
+      { replace: true }
+    )
+  }
+
   function handleTabChange(nextTab: AssessmentScopeType) {
+    let nextTopic = selectedTopicId
+    let nextSubtopic = selectedSubtopicId
+    if (nextTab === 'SKILL') {
+      nextTopic = ''
+      nextSubtopic = ''
+    } else if (nextTab === 'TOPIC') {
+      nextTopic = nextTopic || topics[0]?.id || ''
+      nextSubtopic = ''
+    } else if (nextTab === 'SUBTOPIC') {
+      nextTopic = nextTopic || topics[0]?.id || ''
+      const topicObj = topics.find((t) => t.id === nextTopic) ?? topics[0]
+      nextSubtopic =
+        (nextSubtopic && topicObj?.subtopics.some((s) => s.id === nextSubtopic)
+          ? nextSubtopic
+          : topicObj?.subtopics[0]?.id) ?? ''
+    }
     setActiveTab(nextTab)
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.set('scopeType', nextTab)
-    setSearchParams(nextParams, { replace: true })
+    setSelectedTopicId(nextTopic)
+    setSelectedSubtopicId(nextSubtopic)
+    syncScopeUrl(nextTab, selectedSkillId, nextTopic, nextSubtopic)
+  }
+
+  function handleSkillChange(nextSkillId: string) {
+    setSelectedSkillId(nextSkillId)
+    setSelectedTopicId('')
+    setSelectedSubtopicId('')
+    const nextScope = isGranularScope(activeTab) ? 'SKILL' : activeTab
+    setActiveTab(nextScope)
+    syncScopeUrl(nextScope, nextSkillId, '', '')
+  }
+
+  function handleTopicChange(nextTopicId: string) {
+    if (!nextTopicId) {
+      setActiveTab('SKILL')
+      setSelectedTopicId('')
+      setSelectedSubtopicId('')
+      syncScopeUrl('SKILL', selectedSkillId, '', '')
+      return
+    }
+    setActiveTab('TOPIC')
+    setSelectedTopicId(nextTopicId)
+    setSelectedSubtopicId('')
+    syncScopeUrl('TOPIC', selectedSkillId, nextTopicId, '')
+  }
+
+  function handleSubtopicChange(nextSubtopicId: string) {
+    if (!nextSubtopicId) {
+      setActiveTab('TOPIC')
+      setSelectedSubtopicId('')
+      syncScopeUrl('TOPIC', selectedSkillId, selectedTopicId, '')
+      return
+    }
+    setActiveTab('SUBTOPIC')
+    setSelectedSubtopicId(nextSubtopicId)
+    syncScopeUrl('SUBTOPIC', selectedSkillId, selectedTopicId, nextSubtopicId)
   }
 
   async function handleStart(roleId: string | null) {
@@ -314,58 +385,63 @@ export function AssessmentsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {(activeTab === 'SKILL' || activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
-                  <label className="space-y-1 text-xs font-medium text-foreground">
-                    <span>Skill</span>
-                    <select
-                      aria-label="Select skill"
-                      value={selectedSkillId}
-                      onChange={(e) => setSelectedSkillId(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-                    >
-                      {skills.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                {isGranularScope(activeTab) && (
+                  <>
+                    <label className="space-y-1 text-xs font-medium text-foreground">
+                      <span>Skill</span>
+                      <select
+                        aria-label="Select skill"
+                        value={selectedSkillId}
+                        onChange={(e) => handleSkillChange(e.target.value)}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                      >
+                        {skills.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                {(activeTab === 'TOPIC' || activeTab === 'SUBTOPIC') && (
-                  <label className="space-y-1 text-xs font-medium text-foreground">
-                    <span>Topic</span>
-                    <select
-                      aria-label="Select topic"
-                      value={selectedTopicId}
-                      onChange={(e) => setSelectedTopicId(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-                    >
-                      {topics.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                    <label className="space-y-1 text-xs font-medium text-foreground">
+                      <span>Topic</span>
+                      <select
+                        aria-label="Select topic"
+                        value={selectedTopicId}
+                        onChange={(e) => handleTopicChange(e.target.value)}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                      >
+                        <option value="">All topics (entire skill)</option>
+                        {topics.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                {activeTab === 'SUBTOPIC' && (
-                  <label className="space-y-1 text-xs font-medium text-foreground">
-                    <span>Subtopic</span>
-                    <select
-                      aria-label="Select subtopic"
-                      value={selectedSubtopicId}
-                      onChange={(e) => setSelectedSubtopicId(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-                    >
-                      {availableSubtopics.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name} ({st.questionCount} MCQs)
+                    <label className="space-y-1 text-xs font-medium text-foreground">
+                      <span>Subtopic</span>
+                      <select
+                        aria-label="Select subtopic"
+                        value={selectedSubtopicId}
+                        disabled={!selectedTopicId || availableSubtopics.length === 0}
+                        onChange={(e) => handleSubtopicChange(e.target.value)}
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <option value="">
+                          {selectedTopicId
+                            ? 'All subtopics (entire topic)'
+                            : 'Select a topic first'}
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {availableSubtopics.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name} ({st.questionCount} MCQs)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
                 )}
 
                 <label className="space-y-1 text-xs font-medium text-foreground">

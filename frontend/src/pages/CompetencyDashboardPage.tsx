@@ -162,8 +162,13 @@ export function CompetencyDashboardPage() {
             Longitudinal Mastery &amp; Competency Profile
           </h1>
           <p className="text-sm text-muted-foreground">
-            Exposure-aware, difficulty-weighted competency estimates across all 10 skills and 40 topics.
-            MCQ proficiency estimates do not claim real-world mastery.
+            Track your personal proficiency trends, evidence sufficiency, and attempt-by-attempt
+            progression across all 10 skills and 40 topics. Browse curriculum structure and
+            prerequisites in{' '}
+            <Link to="/skills" className="text-primary hover:underline">
+              Skill Explorer
+            </Link>
+            . MCQ estimates do not claim real-world mastery.
           </p>
         </div>
         <Badge variant="outline" className="self-start sm:self-auto">

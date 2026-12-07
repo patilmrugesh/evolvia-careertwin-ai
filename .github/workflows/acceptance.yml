@@ -1,0 +1,41 @@
+name: Evolvia Full Release Acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-acceptance:
+    name: Full Playwright Release Acceptance Suite (512 MiB + PG16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install chromium --with-deps
+
+      - name: Run full isolated release acceptance suite
+        run: ./scripts/run-acceptance.sh
+
+      - name: Upload Playwright acceptance report & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-full-acceptance-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

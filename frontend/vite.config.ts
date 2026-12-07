@@ -15,6 +15,21 @@ import { defineConfig } from 'vite'
  *   CORS preflight overhead in development while keeping the production
  *   setup (separate origin → CORS headers) working unchanged.
  */
+const proxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
+
+const proxyConfig = {
+  // Proxy health and actuator calls to Spring Boot
+  '/actuator': {
+    target: proxyTarget,
+    changeOrigin: true,
+  },
+  // Proxy all versioned API calls to Spring Boot
+  '/api': {
+    target: proxyTarget,
+    changeOrigin: true,
+  },
+}
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -30,17 +45,11 @@ export default defineConfig({
 
   server: {
     port: 5173,
-    proxy: {
-      // Proxy health and actuator calls to Spring Boot
-      '/actuator': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      // Proxy all versioned API calls to Spring Boot
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-    },
+    proxy: proxyConfig,
+  },
+
+  preview: {
+    port: 15175,
+    proxy: proxyConfig,
   },
 })

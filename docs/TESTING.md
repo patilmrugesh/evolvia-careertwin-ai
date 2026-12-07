@@ -49,7 +49,11 @@
 
 ## V1.3 Local Verification Summary (`release/v1.3.0`)
 - Backend: `./mvnw verify -Dspring.profiles.active=test` -> **90/90** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V14` and `V12 -> V14` upgrade).
-- Frontend: `npm test` -> **18/18** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.
+- Frontend: `npm test` -> **20/20** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.
+- Automated Release Acceptance Suite (`./scripts/run-acceptance.sh`):
+  - Single-command isolated verification booting disposable PostgreSQL 16 + 512 MiB `evolvia-backend` + `vite preview` and executing [release-acceptance.spec.ts](file:///Volumes/study/Projects/evolvia/frontend/e2e/release-acceptance.spec.ts) (**5/5** tests passed: auth/onboarding/refresh/logout, Mastery & Skill Explorer unified scope configuration, assessment submission + Mastery update + Career Match + Skill Gaps + Roadmap regeneration, cross-user authorization isolation, and `360px`/`768px`/`1280px` responsive layouts).
+  - Use `--smoke` (`./scripts/run-acceptance.sh --smoke`) for the fast `@smoke` subset.
+  - **Manual UAT Policy (V1.3+)**: Repetitive functional regression checks are automated; project-owner manual UAT is scoped to **2–5 minutes** covering visual appearance, usability, newly introduced functionality, and subjective product experience.
 - V1.2 Rollback Compatibility: `evolvia-backend:v1.2-local` booted with Flyway enabled against `V14`-migrated PostgreSQL 16 (`/actuator/info` = `1.2.0`), completed register, login, profile, `ROLE` assessment (`10` MCQs), submit, recommendations, and roadmap flows; subsequent V1.3 boot reconstructed missing competency events (`events=10`) via startup backfill.
 - 512 MiB Docker Synthetic Workload Benchmark (`evolvia-backend:v1.3-local`, `-m 512m --memory-swap 512m`, `OOMKilled=false`, `RestartCount=0`):
   - Memory: **312.3 MiB / 512 MiB (60.99%)** idle -> **358.9 MiB / 512 MiB (70.10%)** post-workload; non-blocking restart to `/actuator/health` = **3.37 s**.

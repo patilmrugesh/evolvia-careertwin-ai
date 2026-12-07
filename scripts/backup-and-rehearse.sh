@@ -69,6 +69,7 @@ done
 
 echo "[4/6] Restoring backup into isolated PostgreSQL 16..."
 docker run --rm --network "$NET_NAME" \
+  -e PGPASSWORD=restorepass \
   -v "${BACKUP_DIR}:/backups:ro" \
   postgres:16-alpine \
   pg_restore -h "$PG_NAME" -U evolvia_app -d evolvia --no-owner --no-acl "/backups/${DUMP_FILE}"

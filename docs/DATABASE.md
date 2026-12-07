@@ -39,3 +39,9 @@ V1__schema.sql and V2__catalogue.sql when their milestone starts. Seed three rol
   - Expands published question bank from `60` to `160` curated MCQs (`4` questions per topic across all `40` topics; `53 EASY`, `67 MEDIUM`, `40 HARD`; `42` subtopics with `>= 2` questions, `72` with `1`, `6` uncovered).
 - `V12__question_immutability_and_quality_fixes.sql`:
   - Hardens `prevent_published_question_mutation()` so `ARCHIVED` rows are also immutable and cannot be re-published, and adds `normalize_legacy_assessment_attempt_scope()` so rolled-back `v1.1` `ROLE` attempts normalize `scope_type` under `chk_assessment_attempts_scope_xor`.
+
+## V1.3 Longitudinal Competency Schema (`V13`)
+- `V13__longitudinal_competency_schema.sql`:
+  - `student_competency_profiles`: Persistent `SKILL` / `TOPIC` / `SUBTOPIC` competency state per student with strict XOR `chk_competency_profile_concept_xor` and partial unique indexes (`uq_competency_profile_user_skill`, `uq_competency_profile_user_topic`, `uq_competency_profile_user_subtopic`), storing `proficiency_score`, `evidence_status`, `proficiency_band`, `trend`, `consistency_score`, `distinct_question_groups`, `effective_question_count`, difficulty counts, topic coverage, timestamps, and `algorithm_version`.
+  - `student_competency_events`: Bounded per-attempt audit delta (`UNIQUE (attempt_id, profile_id)`) with `explanation_code` and `explanation_params` (`JSONB`).
+  - `competency_processing_log`: Idempotency log keyed by `attempt_id` (`PK`).

@@ -165,6 +165,11 @@ export function SkillDetailPage() {
                   Assess Skill
                 </Button>
               </Link>
+              <Link to="/competencies">
+                <Button variant="outline" size="sm">
+                  Mastery Profile
+                </Button>
+              </Link>
             </div>
           </div>
 

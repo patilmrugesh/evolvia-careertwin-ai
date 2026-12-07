@@ -426,6 +426,6 @@ class GranularAssessmentControllerTest {
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.app.name").value("evolvia-backend"))
-                .andExpect(jsonPath("$.app.version").value("1.2.0"));
+                .andExpect(jsonPath("$.app.version").value("1.3.0"));
     }
 }

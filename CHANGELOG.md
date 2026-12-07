@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.0-local] - 2026-12-07 (branch: `release/v1.3.0`, pending release)
+### Implemented Locally (V1.3 – Individual Mastery Tracking & CI/CD Enhancement)
+- **Additive Flyway Migration (`V13__longitudinal_competency_schema.sql`)**:
+  - Added `student_competency_profiles` (`SKILL` | `TOPIC` | `SUBTOPIC` with strict XOR `chk_competency_profile_concept_xor` and partial unique indexes per granularity), `student_competency_events` (bounded per-attempt delta & structured JSONB explanation parameters), and `competency_processing_log` (idempotent per-attempt ingestion lock).
+- **Longitudinal Competency Module (`com.evolvia.backend.competency`)**:
+  - `MasteryEstimationEngine` (`EVOLVIA_LONGITUDINAL_V1`): Deterministic exposure- and difficulty-weighted recency aggregation ($\lambda = 0.85$ across non-saturated attempts; `EASY=0.80`, `MEDIUM=1.00`, `HARD=1.25`; exposure saturation `1.00 -> 0.35 -> 0.15 -> 0.00` for $k \ge 4$ encounters of a `question_group_id`), separating `proficiencyScore`, `evidenceStatus` (`UNKNOWN`, `INSUFFICIENT_EVIDENCE`, `MEASURED`), `proficiencyBand` (`UNVERIFIED`, `FOUNDATIONAL`, `DEVELOPING`, `PROFICIENT`, `STRONG_KNOWLEDGE`), `trend` (`INSUFFICIENT_HISTORY`, `IMPROVING`, `STABLE`, `DECLINING`), and `consistencyScore`.
+  - `CompetencyEvidenceService` & `CompetencyBackfillService`: Synchronously updates longitudinal profiles inside `AssessmentService.submitAssessment` using user-level pessimistic locking (`findByIdForUpdate`) + `competency_processing_log` idempotency, with bounded 100-user startup backfill and deterministic `rebuildForUser`. Preserves existing V1.2 Career Match calculations (`app.competency.career-match-source=LATEST_ELIGIBLE`).
+  - `CompetencyController`: Added `/api/v1/competencies/overview`, `/skills/{skillId}`, `/topics/{topicId}`, `/subtopics/{subtopicId}`, and paginated `/events`.
+- **Frontend Mastery Dashboard (`CompetencyDashboardPage.tsx`)**:
+  - Added `/competencies` (`Mastery` nav link in `AppShell.tsx` with `V1.3` footer), Recharts progression timeline, skill/topic/subtopic proficiency & band cards, trend badges, and deterministic explanation history, integrated with `DashboardPage` and `SkillDetailPage`.
+- **CI/CD Enhancement (`.github/workflows/ci.yml`, `docs/CICD.md`)**:
+  - Added `workflow_dispatch`, branch concurrency cancellation (preserving `master`), failure Surefire artifact upload (`retention-days: 7`), `npm audit --omit=dev --audit-level=critical`, and a 512 MiB Docker + PostgreSQL 16 Flyway boot smoke job.
+- **Verification**:
+  - Backend: **86/86** tests passing (`./mvnw verify -Dspring.profiles.active=test`, including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `V0_1`–`V13` + `V12 -> V13` upgrade).
+  - Frontend: **18/18** unit tests passing (`npm test`), `oxlint` **0 warnings, 0 errors**, `npm audit --omit=dev --audit-level=critical` **0 vulnerabilities**, clean `tsc -b && vite build`.
+  - 512 MiB Docker & Playwright E2E: `evolvia-backend:v1.3-local` under `-m 512m --memory-swap 512m` measured **339.1 MiB / 512 MiB (66.23%)** idle and **367.7 MiB / 512 MiB (71.81%)** post-workload (`OOMKilled=false`, `RestartCount=0`); Playwright E2E verified `/competencies`, `V1.3` footer, longitudinal updates, Career Match, Roadmap, `360px`/`390px`/`768px`/`1280px` responsiveness, and `0` page/`5xx` errors.
+
 ## [1.2.0] - 2026-12-07
 ### Released (V1.2.0 – Granular Assessment Engine & 160-MCQ Bank)
 - **Additive Flyway Migrations (`V10`–`V12`)**:

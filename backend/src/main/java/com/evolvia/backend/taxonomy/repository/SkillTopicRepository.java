@@ -21,4 +21,6 @@ public interface SkillTopicRepository extends JpaRepository<SkillTopic, UUID> {
     Optional<SkillTopic> findWithSkillByIdAndActiveTrue(UUID id);
 
     long countByActiveTrue();
+
+    long countBySkillIdAndActiveTrue(UUID skillId);
 }

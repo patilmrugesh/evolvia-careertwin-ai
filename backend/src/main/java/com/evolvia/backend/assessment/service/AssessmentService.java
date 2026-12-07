@@ -32,6 +32,7 @@ import com.evolvia.backend.assessment.repository.StudentSkillScoreRepository;
 import com.evolvia.backend.assessment.repository.StudentSubtopicScoreRepository;
 import com.evolvia.backend.assessment.repository.StudentTopicScoreRepository;
 import com.evolvia.backend.career.entity.CareerRole;
+import com.evolvia.backend.competency.service.CompetencyEvidenceService;
 import com.evolvia.backend.career.entity.RoleSkill;
 import com.evolvia.backend.career.entity.Skill;
 import com.evolvia.backend.career.repository.CareerRoleRepository;
@@ -88,6 +89,7 @@ public class AssessmentService {
     private final QuestionSelectionEngine questionSelectionEngine;
     private final GranularScoringService granularScoringService;
     private final AssessmentEvidenceProperties evidenceProperties;
+    private final CompetencyEvidenceService competencyEvidenceService;
 
     private record ResolvedScope(
             AssessmentScopeType scopeType,
@@ -265,6 +267,8 @@ public class AssessmentService {
 
         attempt.markSubmitted(Instant.now());
         attemptRepository.save(attempt);
+
+        competencyEvidenceService.processSubmittedAttempt(attempt);
 
         return buildResultResponse(attempt, assignedAnswers, savedSkills, savedTopics, savedSubtopics);
     }

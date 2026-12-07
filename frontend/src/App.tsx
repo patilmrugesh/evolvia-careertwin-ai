@@ -17,6 +17,7 @@ import { RoadmapPage } from '@/pages/RoadmapPage'
 import { RoadmapDetailPage } from '@/pages/RoadmapDetailPage'
 import { SkillExplorerPage } from '@/pages/SkillExplorerPage'
 import { SkillDetailPage } from '@/pages/SkillDetailPage'
+import { CompetencyDashboardPage } from '@/pages/CompetencyDashboardPage'
 import { RoadmapHistoryPage } from '@/pages/RoadmapHistoryPage'
 import { HealthPage } from '@/pages/HealthPage'
 
@@ -116,6 +117,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <SkillDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/competencies"
+              element={
+                <ProtectedRoute>
+                  <CompetencyDashboardPage />
                 </ProtectedRoute>
               }
             />

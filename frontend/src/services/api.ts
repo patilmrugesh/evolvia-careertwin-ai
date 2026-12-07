@@ -452,3 +452,29 @@ export async function fetchTopicDetail(topicId: string): Promise<import('@/types
 export async function fetchSubtopicDetail(subtopicId: string): Promise<import('@/types/api').SubtopicDetail> {
   return request<import('@/types/api').SubtopicDetail>(`/api/v1/taxonomy/subtopics/${subtopicId}`, { method: 'GET' }, true)
 }
+
+// ── Longitudinal Competency Tracking (V1.3) ──────────────────────────────
+
+export async function fetchCompetencyOverview(): Promise<import('@/types/api').CompetencyOverviewResponse> {
+  return request<import('@/types/api').CompetencyOverviewResponse>('/api/v1/competencies/overview', { method: 'GET' }, true)
+}
+
+export async function fetchSkillCompetency(skillId: string): Promise<import('@/types/api').CompetencyDetailResponse> {
+  return request<import('@/types/api').CompetencyDetailResponse>(`/api/v1/competencies/skills/${skillId}`, { method: 'GET' }, true)
+}
+
+export async function fetchTopicCompetency(topicId: string): Promise<import('@/types/api').CompetencyDetailResponse> {
+  return request<import('@/types/api').CompetencyDetailResponse>(`/api/v1/competencies/topics/${topicId}`, { method: 'GET' }, true)
+}
+
+export async function fetchCompetencyEvents(
+  granularity?: import('@/types/api').ConceptGranularity,
+  page = 0,
+  size = 20
+): Promise<import('@/types/api').CompetencyEventPageResponse> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (granularity) {
+    params.set('granularity', granularity)
+  }
+  return request<import('@/types/api').CompetencyEventPageResponse>(`/api/v1/competencies/events?${params.toString()}`, { method: 'GET' }, true)
+}

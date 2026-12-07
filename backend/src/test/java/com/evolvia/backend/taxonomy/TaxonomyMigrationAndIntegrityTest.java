@@ -384,9 +384,9 @@ class TaxonomyMigrationAndIntegrityTest {
     }
 
     @Test
-    void upgradeFromV12ToV13_preservesHistoricalAttemptsAndAddsCompetencySchema() {
+    void upgradeFromV12ToV14_preservesHistoricalAttemptsAndAddsVersionedCompetencySchema() {
         try (PostgreSQLContainer<?> upgradeDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("evolvia_v12_to_v13")
+                .withDatabaseName("evolvia_v12_to_v14")
                 .withUsername("evolvia_test")
                 .withPassword("evolvia_test")) {
             upgradeDb.start();
@@ -397,13 +397,13 @@ class TaxonomyMigrationAndIntegrityTest {
                     .load();
             v12Flyway.migrate();
 
-            Flyway v13Flyway = Flyway.configure()
+            Flyway v14Flyway = Flyway.configure()
                     .dataSource(upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            var result = v13Flyway.migrate();
-            assertThat(result.migrationsExecuted).isEqualTo(1);
-            assertThat(result.targetSchemaVersion).isEqualTo("13");
+            var result = v14Flyway.migrate();
+            assertThat(result.migrationsExecuted).isEqualTo(2);
+            assertThat(result.targetSchemaVersion).isEqualTo("14");
         }
     }
 }

@@ -2,6 +2,7 @@ package com.evolvia.backend.competency.service;
 
 import com.evolvia.backend.assessment.config.AssessmentEvidenceProperties;
 import com.evolvia.backend.assessment.dto.EvidenceStatus;
+import com.evolvia.backend.assessment.entity.AttemptStatus;
 import com.evolvia.backend.assessment.entity.Difficulty;
 import com.evolvia.backend.competency.entity.CompetencyExplanationCode;
 import com.evolvia.backend.competency.entity.CompetencyTrend;
@@ -167,5 +168,106 @@ class MasteryEstimationEngineTest {
 
         assertThat(est.proficiencyScore()).isEqualByComparingTo("48.98");
         assertThat(est.evidenceStatus()).isEqualTo(EvidenceStatus.MEASURED);
+    }
+
+    @Test
+    void fourHardQuestions_cannotBypassMinFiveDistinctGroupsForSkill() {
+        UUID attemptId = UUID.randomUUID();
+        Instant t = Instant.now();
+        List<AnswerObservation> obs = List.of(
+                new AnswerObservation(attemptId, t, UUID.randomUUID(), UUID.randomUUID(), Difficulty.HARD, skillId, topic1, sub1, true),
+                new AnswerObservation(attemptId, t, UUID.randomUUID(), UUID.randomUUID(), Difficulty.HARD, skillId, topic1, sub1, true),
+                new AnswerObservation(attemptId, t, UUID.randomUUID(), UUID.randomUUID(), Difficulty.HARD, skillId, topic2, sub2, true),
+                new AnswerObservation(attemptId, t, UUID.randomUUID(), UUID.randomUUID(), Difficulty.HARD, skillId, topic2, sub2, true)
+        );
+        ConceptEstimate est = engine.computeAll(obs, Map.of(skillId, new SkillMetadata(4, 3)), thresholds)
+                .get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+
+        assertThat(est.distinctQuestionGroups()).isEqualTo(4);
+        assertThat(est.effectiveQuestionCount()).isEqualByComparingTo("4.00");
+        assertThat(est.evidenceStatus()).isEqualTo(EvidenceStatus.INSUFFICIENT_EVIDENCE);
+    }
+
+    @Test
+    void abandonedStartedAttempt_incrementsExposureWithoutContributingGradedFailure() {
+        UUID groupId = UUID.randomUUID();
+        UUID abandonedAttempt = UUID.randomUUID();
+        UUID submittedAttempt = UUID.randomUUID();
+        Instant t1 = Instant.parse("2026-12-01T10:00:00Z");
+        Instant t2 = Instant.parse("2026-12-01T10:05:00Z");
+
+        List<AnswerObservation> obs = List.of(
+                new AnswerObservation(abandonedAttempt, AttemptStatus.STARTED, t1, null,
+                        UUID.randomUUID(), groupId, Difficulty.MEDIUM, skillId, topic1, sub1, false),
+                new AnswerObservation(submittedAttempt, AttemptStatus.SUBMITTED, t2, t2,
+                        UUID.randomUUID(), groupId, Difficulty.MEDIUM, skillId, topic1, sub1, true)
+        );
+        ConceptEstimate est = engine.computeAll(obs, Map.of(skillId, new SkillMetadata(4, 3)), thresholds)
+                .get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+
+        // Abandoned attempt was NOT graded, yet second encounter got w_exp(2) = 0.35
+        assertThat(est.totalAnswers()).isEqualTo(1);
+        assertThat(est.correctCount()).isEqualTo(1);
+        assertThat(est.effectiveQuestionCount()).isEqualByComparingTo("0.35");
+        assertThat(est.proficiencyScore()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void equalWeightProgression_30_50_70_90_computesExact6403() {
+        // 4 comparable attempts of 10 MEDIUM questions each: 3/10, 5/10, 7/10, 9/10
+        List<AnswerObservation> obs = new ArrayList<>();
+        int[] scores = {3, 5, 7, 9};
+        for (int a = 0; a < 4; a++) {
+            UUID attemptId = UUID.randomUUID();
+            Instant t = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(a * 3600L);
+            for (int q = 0; q < 10; q++) {
+                obs.add(new AnswerObservation(
+                        attemptId, t, UUID.randomUUID(), UUID.randomUUID(),
+                        Difficulty.MEDIUM, skillId, q < 5 ? topic1 : topic2, q < 5 ? sub1 : sub2,
+                        q < scores[a]
+                ));
+            }
+        }
+        ConceptEstimate est = engine.computeAll(obs, Map.of(skillId, new SkillMetadata(4, 1)), thresholds)
+                .get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+
+        assertThat(est.proficiencyScore()).isEqualByComparingTo("64.03");
+        assertThat(est.trend()).isEqualTo(CompetencyTrend.IMPROVING);
+        assertThat(est.evidenceStatus()).isEqualTo(EvidenceStatus.MEASURED);
+        assertThat(est.proficiencyBand()).isEqualTo(ProficiencyBand.DEVELOPING);
+    }
+
+    @Test
+    void identicalLatestScoreWithDifferentHistories_producesDistinctProficiencyAndTrends() {
+        // Student 1: 40% -> 80% (5 MEDIUM each)
+        List<AnswerObservation> s1 = new ArrayList<>();
+        for (int a = 0; a < 2; a++) {
+            UUID aid = UUID.randomUUID();
+            Instant t = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(a * 3600L);
+            int right = a == 0 ? 2 : 4;
+            for (int q = 0; q < 5; q++) {
+                s1.add(new AnswerObservation(aid, t, UUID.randomUUID(), UUID.randomUUID(),
+                        Difficulty.MEDIUM, skillId, q < 3 ? topic1 : topic2, sub1, q < right));
+            }
+        }
+        // Student 2: 80% -> 80%
+        List<AnswerObservation> s2 = new ArrayList<>();
+        for (int a = 0; a < 2; a++) {
+            UUID aid = UUID.randomUUID();
+            Instant t = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(a * 3600L);
+            for (int q = 0; q < 5; q++) {
+                s2.add(new AnswerObservation(aid, t, UUID.randomUUID(), UUID.randomUUID(),
+                        Difficulty.MEDIUM, skillId, q < 3 ? topic1 : topic2, sub1, q < 4));
+            }
+        }
+        ConceptEstimate e1 = engine.computeAll(s1, Map.of(skillId, new SkillMetadata(4, 1)), thresholds)
+                .get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+        ConceptEstimate e2 = engine.computeAll(s2, Map.of(skillId, new SkillMetadata(4, 1)), thresholds)
+                .get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+
+        assertThat(e1.proficiencyScore()).isEqualByComparingTo("61.62");
+        assertThat(e1.trend()).isEqualTo(CompetencyTrend.IMPROVING);
+        assertThat(e2.proficiencyScore()).isEqualByComparingTo("80.00");
+        assertThat(e2.trend()).isEqualTo(CompetencyTrend.STABLE);
     }
 }

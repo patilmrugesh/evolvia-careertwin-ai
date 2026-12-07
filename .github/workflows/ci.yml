@@ -108,8 +108,14 @@ jobs:
             if curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          curl -sf http://localhost:8080/actuator/health | grep -q '"UP"'
-          curl -sf http://localhost:8080/actuator/info | grep -q '"1.3.0"'
+          if ! curl -sf http://localhost:8080/actuator/health | grep -q '"UP"'; then
+            echo "Health check failed; dumping evolvia-ci-app logs:"
+            docker logs evolvia-ci-app || true
+            exit 1
+          fi
+          APP_VERSION=$(grep -E '^\s*version:' backend/src/main/resources/application.yml | head -n 1 | awk '{print $2}' | tr -d '"' | tr -d "'")
+          echo "Verifying /actuator/info matches application.yml version=${APP_VERSION}"
+          curl -sf http://localhost:8080/actuator/info | grep -q "\"${APP_VERSION}\""
           docker stats --no-stream --format "{{.Name}}: {{.MemUsage}}" evolvia-ci-app
 
       - name: Cleanup CI containers

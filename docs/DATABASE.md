@@ -40,8 +40,13 @@ V1__schema.sql and V2__catalogue.sql when their milestone starts. Seed three rol
 - `V12__question_immutability_and_quality_fixes.sql`:
   - Hardens `prevent_published_question_mutation()` so `ARCHIVED` rows are also immutable and cannot be re-published, and adds `normalize_legacy_assessment_attempt_scope()` so rolled-back `v1.1` `ROLE` attempts normalize `scope_type` under `chk_assessment_attempts_scope_xor`.
 
-## V1.3 Longitudinal Competency Schema (`V13`)
+## V1.3 Longitudinal Competency Schema (`V13`–`V14`)
 - `V13__longitudinal_competency_schema.sql`:
-  - `student_competency_profiles`: Persistent `SKILL` / `TOPIC` / `SUBTOPIC` competency state per student with strict XOR `chk_competency_profile_concept_xor` and partial unique indexes (`uq_competency_profile_user_skill`, `uq_competency_profile_user_topic`, `uq_competency_profile_user_subtopic`), storing `proficiency_score`, `evidence_status`, `proficiency_band`, `trend`, `consistency_score`, `distinct_question_groups`, `effective_question_count`, difficulty counts, topic coverage, timestamps, and `algorithm_version`.
-  - `student_competency_events`: Bounded per-attempt audit delta (`UNIQUE (attempt_id, profile_id)`) with `explanation_code` and `explanation_params` (`JSONB`).
-  - `competency_processing_log`: Idempotency log keyed by `attempt_id` (`PK`).
+  - `student_competency_profiles`: Persistent `SKILL` / `TOPIC` / `SUBTOPIC` competency state per student with strict XOR `chk_competency_profile_concept_xor` and partial unique indexes per granularity, storing `proficiency_score`, `evidence_status`, `proficiency_band`, `trend`, `consistency_score`, `distinct_question_groups`, `effective_question_count`, difficulty counts, topic coverage, timestamps, and `algorithm_version`.
+  - `student_competency_events`: Bounded per-attempt audit delta with `explanation_code` and `explanation_params` (`JSONB`).
+  - `competency_processing_log`: Idempotency log for longitudinal ingestion.
+- `V14__competency_versioning_and_backfill_hardening.sql`:
+  - Upgrades `competency_processing_log` PK to `(attempt_id, algorithm_version)` and `student_competency_events` uniqueness to `(attempt_id, profile_id, algorithm_version)`.
+  - Adds `is_active BOOLEAN NOT NULL DEFAULT true` to `student_competency_profiles` and replaces profile unique indexes with version-scoped uniqueness (`(user_id, concept_id, algorithm_version)`).
+  - Adds `question_invalidations` (`question_id`, `invalidated_at`, `reason`, `invalidated_by`) to exclude compromised items from longitudinal scoring.
+  - Adds `idx_assessment_attempts_user_started_id` on `assessment_attempts (user_id, started_at, id)` for bounded chronological exposure reads.

@@ -123,6 +123,10 @@ public class StudentCompetencyProfile {
     @Column(name = "algorithm_version", nullable = false, length = 40)
     private String algorithmVersion;
 
+    @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean isActive = true;
+
     @PrePersist
     void onCreate() {
         if (this.id == null) {

@@ -48,6 +48,15 @@
 - UAT: **19/19** local manual UAT checks and **11/11** production manual UAT checks approved by project owner.
 
 ## V1.3 Local Verification Summary (`release/v1.3.0`)
-- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **86/86** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V13` and `V12 -> V13` upgrade).
+- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **90/90** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V14` and `V12 -> V14` upgrade).
 - Frontend: `npm test` -> **18/18** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.
-- 512 MiB Docker & Playwright E2E: `evolvia-backend:v1.3-local` under `-m 512m --memory-swap 512m` measured **339.1 MiB / 512 MiB (66.23%)** idle and **367.7 MiB / 512 MiB (71.81%)** post-workload (`OOMKilled=false`, `RestartCount=0`); Playwright E2E verified `/competencies`, `V1.3` footer, longitudinal updates, Career Match, Roadmap, `360px`/`390px`/`768px`/`1280px` responsiveness, and `0` page/`5xx` errors.
+- V1.2 Rollback Compatibility: `evolvia-backend:v1.2-local` booted with Flyway enabled against `V14`-migrated PostgreSQL 16 (`/actuator/info` = `1.2.0`), completed register, login, profile, `ROLE` assessment (`10` MCQs), submit, recommendations, and roadmap flows; subsequent V1.3 boot reconstructed missing competency events (`events=10`) via startup backfill.
+- 512 MiB Docker Synthetic Workload Benchmark (`evolvia-backend:v1.3-local`, `-m 512m --memory-swap 512m`, `OOMKilled=false`, `RestartCount=0`):
+  - Memory: **312.3 MiB / 512 MiB (60.99%)** idle -> **358.9 MiB / 512 MiB (70.10%)** post-workload; non-blocking restart to `/actuator/health` = **3.37 s**.
+  - Latencies (`0` / `10` / `100` / `500` completed assessments):
+    - `0` assessments: overview p50/p95 **9.7 / 26.3 ms**, skill detail p50/p95 **6.2 / 12.1 ms**.
+    - `10` assessments: submit **109.2 ms**, overview p50/p95 **9.1 / 13.8 ms**, skill detail p50/p95 **6.5 / 9.2 ms**.
+    - `100` assessments: submit **80.7 ms**, overview p50/p95 **7.6 / 11.1 ms**, skill detail p50/p95 **5.7 / 6.9 ms**.
+    - `500` assessments: submit **197.0 ms**, overview p50/p95 **5.8 / 8.6 ms**, skill detail p50/p95 **4.5 / 13.4 ms**.
+    - 4 concurrent submissions: **43.5, 57.6, 48.5, 55.4 ms** (0 errors).
+- Playwright E2E (`http://localhost:5173` -> `localhost:8080` `1.3.0`, local PG16 `V14` with existing student data preserved): verified `/competencies`, `V1.3` footer, longitudinal updates, Career Match, Roadmap, `360px`/`390px`/`768px`/`1280px` responsiveness, and `0` page/`5xx` errors.

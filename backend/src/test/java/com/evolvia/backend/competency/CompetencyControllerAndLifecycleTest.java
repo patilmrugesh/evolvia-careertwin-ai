@@ -327,7 +327,8 @@ class CompetencyControllerAndLifecycleTest {
 
         // Rebuild produces identical deterministic counts
         competencyEvidenceService.rebuildForUser(userAId);
-        assertThat(competencyProfileRepository.findByUserId(userAId)).hasSize(3); // 1 skill + 1 topic + 1 subtopic
+        assertThat(competencyProfileRepository.findByUserIdAndAlgorithmVersionAndIsActiveTrue(
+                userAId, "EVOLVIA_LONGITUDINAL_V1")).hasSize(3); // 1 skill + 1 topic + 1 subtopic
     }
 
     @Test

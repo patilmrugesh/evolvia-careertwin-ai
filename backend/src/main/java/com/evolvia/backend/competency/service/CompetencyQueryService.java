@@ -49,10 +49,12 @@ public class CompetencyQueryService {
     private final CompetencyProperties competencyProperties;
 
     public CompetencyOverviewResponse getOverview(UUID userId) {
+        String version = competencyProperties.getAlgorithmVersion();
         List<Skill> allSkills = skillRepository.findAllByOrderByNameAsc();
         Map<UUID, StudentCompetencyProfile> bySkillId = new HashMap<>();
-        for (StudentCompetencyProfile p : profileRepository.findByUserIdAndGranularityOrderBySkillNameAsc(
-                userId, ConceptGranularity.SKILL)) {
+        for (StudentCompetencyProfile p : profileRepository
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityOrderBySkillNameAsc(
+                        userId, version, ConceptGranularity.SKILL)) {
             bySkillId.put(p.getSkill().getId(), p);
         }
 
@@ -81,7 +83,7 @@ public class CompetencyQueryService {
         }
 
         List<CompetencyEventDto> recentEvents = eventRepository
-                .findByProfileUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(0, 10))
+                .findByProfileUserIdAndAlgorithmVersionOrderByCreatedAtDescIdDesc(userId, version, PageRequest.of(0, 10))
                 .getContent()
                 .stream()
                 .map(this::toEventDto)
@@ -102,8 +104,10 @@ public class CompetencyQueryService {
         Skill skill = skillRepository.findById(skillId)
                 .orElseThrow(() -> new ResourceNotFoundException("SKILL_NOT_FOUND", "Skill not found"));
 
+        String version = competencyProperties.getAlgorithmVersion();
         StudentCompetencyProfile profile = profileRepository
-                .findByUserIdAndGranularityAndSkillId(userId, ConceptGranularity.SKILL, skillId)
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityAndSkillId(
+                        userId, version, ConceptGranularity.SKILL, skillId)
                 .orElse(null);
 
         int totalTopics = (int) skillTopicRepository.countBySkillIdAndActiveTrue(skillId);
@@ -113,7 +117,8 @@ public class CompetencyQueryService {
 
         Map<UUID, StudentCompetencyProfile> topicProfiles = new HashMap<>();
         for (StudentCompetencyProfile tp : profileRepository
-                .findByUserIdAndGranularityAndTopicSkillId(userId, ConceptGranularity.TOPIC, skillId)) {
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityAndTopicSkillId(
+                        userId, version, ConceptGranularity.TOPIC, skillId)) {
             topicProfiles.put(tp.getTopic().getId(), tp);
         }
 
@@ -137,8 +142,10 @@ public class CompetencyQueryService {
         SkillTopic topic = skillTopicRepository.findById(topicId)
                 .orElseThrow(() -> new ResourceNotFoundException("TOPIC_NOT_FOUND", "Topic not found"));
 
+        String version = competencyProperties.getAlgorithmVersion();
         StudentCompetencyProfile profile = profileRepository
-                .findByUserIdAndGranularityAndTopicId(userId, ConceptGranularity.TOPIC, topicId)
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityAndTopicId(
+                        userId, version, ConceptGranularity.TOPIC, topicId)
                 .orElse(null);
 
         CompetencyProfileDto profileDto = profile != null
@@ -147,7 +154,8 @@ public class CompetencyQueryService {
 
         Map<UUID, StudentCompetencyProfile> subtopicProfiles = new HashMap<>();
         for (StudentCompetencyProfile sp : profileRepository
-                .findByUserIdAndGranularityAndSubtopicTopicId(userId, ConceptGranularity.SUBTOPIC, topicId)) {
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityAndSubtopicTopicId(
+                        userId, version, ConceptGranularity.SUBTOPIC, topicId)) {
             subtopicProfiles.put(sp.getSubtopic().getId(), sp);
         }
 
@@ -171,8 +179,10 @@ public class CompetencyQueryService {
         SkillSubtopic subtopic = skillSubtopicRepository.findById(subtopicId)
                 .orElseThrow(() -> new ResourceNotFoundException("SUBTOPIC_NOT_FOUND", "Subtopic not found"));
 
+        String version = competencyProperties.getAlgorithmVersion();
         StudentCompetencyProfile profile = profileRepository
-                .findByUserIdAndGranularityAndSubtopicId(userId, ConceptGranularity.SUBTOPIC, subtopicId)
+                .findByUserIdAndAlgorithmVersionAndIsActiveTrueAndGranularityAndSubtopicId(
+                        userId, version, ConceptGranularity.SUBTOPIC, subtopicId)
                 .orElse(null);
 
         CompetencyProfileDto profileDto = profile != null
@@ -197,9 +207,12 @@ public class CompetencyQueryService {
         }
         int clampedSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
         PageRequest pageable = PageRequest.of(page, clampedSize);
+        String version = competencyProperties.getAlgorithmVersion();
         Page<StudentCompetencyEvent> result = granularity != null
-                ? eventRepository.findByProfileUserIdAndProfileGranularityOrderByCreatedAtDescIdDesc(userId, granularity, pageable)
-                : eventRepository.findByProfileUserIdOrderByCreatedAtDescIdDesc(userId, pageable);
+                ? eventRepository.findByProfileUserIdAndAlgorithmVersionAndProfileGranularityOrderByCreatedAtDescIdDesc(
+                        userId, version, granularity, pageable)
+                : eventRepository.findByProfileUserIdAndAlgorithmVersionOrderByCreatedAtDescIdDesc(
+                        userId, version, pageable);
 
         return new CompetencyEventPageResponse(
                 result.getContent().stream().map(this::toEventDto).toList(),

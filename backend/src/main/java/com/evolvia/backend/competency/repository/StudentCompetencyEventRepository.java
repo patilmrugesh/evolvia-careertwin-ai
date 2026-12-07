@@ -16,16 +16,17 @@ import java.util.UUID;
 public interface StudentCompetencyEventRepository extends JpaRepository<StudentCompetencyEvent, UUID> {
 
     @EntityGraph(attributePaths = {"profile", "profile.skill", "profile.topic", "profile.subtopic"})
-    Page<StudentCompetencyEvent> findByProfileUserIdOrderByCreatedAtDescIdDesc(UUID userId, Pageable pageable);
+    Page<StudentCompetencyEvent> findByProfileUserIdAndAlgorithmVersionOrderByCreatedAtDescIdDesc(
+            UUID userId, String algorithmVersion, Pageable pageable);
 
     @EntityGraph(attributePaths = {"profile", "profile.skill", "profile.topic", "profile.subtopic"})
-    Page<StudentCompetencyEvent> findByProfileUserIdAndProfileGranularityOrderByCreatedAtDescIdDesc(
-            UUID userId, ConceptGranularity granularity, Pageable pageable);
+    Page<StudentCompetencyEvent> findByProfileUserIdAndAlgorithmVersionAndProfileGranularityOrderByCreatedAtDescIdDesc(
+            UUID userId, String algorithmVersion, ConceptGranularity granularity, Pageable pageable);
 
     @EntityGraph(attributePaths = {"profile", "profile.skill", "profile.topic", "profile.subtopic"})
     List<StudentCompetencyEvent> findTop20ByProfileIdOrderByCreatedAtDescIdDesc(UUID profileId);
 
     @Modifying
-    @Query("DELETE FROM StudentCompetencyEvent e WHERE e.profile.user.id = :userId")
-    void deleteByUserId(@Param("userId") UUID userId);
+    @Query("DELETE FROM StudentCompetencyEvent e WHERE e.profile.user.id = :userId AND e.algorithmVersion = :algorithmVersion")
+    void deleteByUserIdAndAlgorithmVersion(@Param("userId") UUID userId, @Param("algorithmVersion") String algorithmVersion);
 }

@@ -2,6 +2,7 @@ package com.evolvia.backend.assessment.repository;
 
 import com.evolvia.backend.assessment.entity.AssessmentAnswer;
 import com.evolvia.backend.assessment.entity.AssessmentAnswerId;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -26,9 +27,18 @@ public interface AssessmentAnswerRepository extends JpaRepository<AssessmentAnsw
             LEFT JOIN FETCH q.topic
             LEFT JOIN FETCH q.subtopic
             WHERE a.user.id = :userId
-              AND a.status = com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
-            ORDER BY a.submittedAt ASC, a.id ASC, q.id ASC
+              AND a.status IN (
+                  com.evolvia.backend.assessment.entity.AttemptStatus.STARTED,
+                  com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM com.evolvia.backend.competency.entity.QuestionInvalidation qi
+                  WHERE qi.questionId = q.id
+              )
+            ORDER BY a.startedAt ASC, a.id ASC, q.id ASC
             """)
-    List<AssessmentAnswer> findSubmittedAnswersChronological(@Param("userId") UUID userId);
+    List<AssessmentAnswer> findAssignedAnswersChronological(
+            @Param("userId") UUID userId,
+            Pageable pageable);
 }
 

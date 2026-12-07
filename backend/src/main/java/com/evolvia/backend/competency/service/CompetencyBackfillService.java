@@ -6,21 +6,23 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * Idempotent, bounded startup backfill for historical SUBMITTED assessment attempts
- * created prior to V1.3 deployment.
+ * Non-blocking, idempotent, bounded backfill for historical SUBMITTED assessment attempts
+ * missing from {@code competency_processing_log} for the active algorithm version.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompetencyBackfillService {
 
-    private static final int BATCH_SIZE = 100;
+    private static final int USER_BATCH_SIZE = 25;
 
     private final CompetencyProcessingLogRepository processingLogRepository;
     private final CompetencyEvidenceService competencyEvidenceService;
@@ -31,21 +33,28 @@ public class CompetencyBackfillService {
         if (!competencyProperties.isBackfillOnStartup()) {
             return;
         }
-        int rebuiltUsers = backfillMissingUsers();
-        if (rebuiltUsers > 0) {
-            log.info("V1.3 competency backfill completed for {} user(s)", rebuiltUsers);
-        }
+        CompletableFuture.runAsync(() -> {
+            try {
+                int rebuiltUsers = backfillMissingUsers();
+                if (rebuiltUsers > 0) {
+                    log.info("V1.3 competency backfill completed for {} user(s)", rebuiltUsers);
+                }
+            } catch (Exception ex) {
+                log.warn("Non-fatal error during async V1.3 competency backfill: {}", ex.getMessage());
+            }
+        });
     }
 
     public int backfillMissingUsers() {
-        List<UUID> userIds = processingLogRepository.findUserIdsWithUnprocessedSubmittedAttempts();
-        if (userIds.isEmpty()) {
-            return 0;
-        }
+        String version = competencyProperties.getAlgorithmVersion();
         int processed = 0;
-        for (int i = 0; i < userIds.size(); i += BATCH_SIZE) {
-            int end = Math.min(i + BATCH_SIZE, userIds.size());
-            for (UUID userId : userIds.subList(i, end)) {
+        while (true) {
+            List<UUID> batch = processingLogRepository.findUserIdsWithUnprocessedSubmittedAttempts(
+                    version, PageRequest.of(0, USER_BATCH_SIZE));
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (UUID userId : batch) {
                 competencyEvidenceService.rebuildForUser(userId);
                 processed++;
             }

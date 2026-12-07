@@ -4,6 +4,7 @@ import com.evolvia.backend.assessment.config.AssessmentEvidenceProperties;
 import com.evolvia.backend.assessment.dto.EvidenceStatus;
 import com.evolvia.backend.assessment.entity.AssessmentAnswer;
 import com.evolvia.backend.assessment.entity.AssessmentAttempt;
+import com.evolvia.backend.assessment.entity.AttemptStatus;
 import com.evolvia.backend.assessment.entity.Question;
 import com.evolvia.backend.assessment.repository.AssessmentAnswerRepository;
 import com.evolvia.backend.assessment.repository.QuestionRepository;
@@ -11,7 +12,10 @@ import com.evolvia.backend.career.entity.Skill;
 import com.evolvia.backend.career.repository.SkillRepository;
 import com.evolvia.backend.competency.config.CompetencyProperties;
 import com.evolvia.backend.competency.entity.CompetencyExplanationCode;
+import com.evolvia.backend.competency.entity.CompetencyProcessingLog;
+import com.evolvia.backend.competency.entity.CompetencyProcessingLogId;
 import com.evolvia.backend.competency.entity.ConceptGranularity;
+import com.evolvia.backend.competency.entity.ProficiencyBand;
 import com.evolvia.backend.competency.entity.StudentCompetencyEvent;
 import com.evolvia.backend.competency.entity.StudentCompetencyProfile;
 import com.evolvia.backend.competency.repository.CompetencyProcessingLogRepository;
@@ -24,11 +28,13 @@ import com.evolvia.backend.taxonomy.repository.SkillTopicRepository;
 import com.evolvia.backend.user.entity.User;
 import com.evolvia.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -40,6 +46,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CompetencyEvidenceService {
+
+    private static final int ANSWER_PAGE_SIZE = 500;
 
     private final UserRepository userRepository;
     private final AssessmentAnswerRepository answerRepository;
@@ -55,47 +63,45 @@ public class CompetencyEvidenceService {
     private final CompetencyProperties competencyProperties;
 
     /**
-     * Idempotently processes a newly submitted assessment attempt and updates
-     * longitudinal Skill, Topic, and Subtopic competency profiles for the student.
+     * Idempotently processes a newly submitted assessment attempt under the active
+     * algorithm version, using pessimistic user-row locking to prevent lost updates.
      */
     @Transactional
     public void processSubmittedAttempt(AssessmentAttempt attempt) {
         UUID userId = attempt.getUser().getId();
         User user = userRepository.findByIdForUpdate(userId).orElseThrow();
+        String version = competencyProperties.getAlgorithmVersion();
 
-        if (processingLogRepository.existsById(attempt.getId())) {
+        CompetencyProcessingLogId logId = new CompetencyProcessingLogId(attempt.getId(), version);
+        if (processingLogRepository.existsById(logId)) {
             return;
         }
-        processingLogRepository.save(new com.evolvia.backend.competency.entity.CompetencyProcessingLog(
-                attempt.getId(),
-                competencyProperties.getAlgorithmVersion(),
-                Instant.now()));
+        processingLogRepository.save(new CompetencyProcessingLog(logId, Instant.now()));
 
-        List<AssessmentAnswer> allSubmitted = answerRepository.findSubmittedAnswersChronological(userId);
-        if (allSubmitted.isEmpty()) {
+        List<MasteryEstimationEngine.AnswerObservation> allAssigned = loadAssignedObservationsBounded(userId);
+        if (allAssigned.isEmpty()) {
             return;
         }
 
         Set<MasteryEstimationEngine.ConceptKey> touchedKeys = new HashSet<>();
-        for (AssessmentAnswer ans : allSubmitted) {
-            if (ans.getAttempt().getId().equals(attempt.getId())) {
-                Question q = ans.getQuestion();
-                touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SKILL, q.getSkill().getId()));
-                if (q.getTopic() != null) {
-                    touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.TOPIC, q.getTopic().getId()));
+        for (MasteryEstimationEngine.AnswerObservation obs : allAssigned) {
+            if (obs.attemptId().equals(attempt.getId())) {
+                touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SKILL, obs.skillId()));
+                if (obs.topicId() != null) {
+                    touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.TOPIC, obs.topicId()));
                 }
-                if (q.getSubtopic() != null) {
-                    touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SUBTOPIC, q.getSubtopic().getId()));
+                if (obs.subtopicId() != null) {
+                    touchedKeys.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SUBTOPIC, obs.subtopicId()));
                 }
             }
         }
 
-        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allSubmitted);
-        List<MasteryEstimationEngine.AnswerObservation> observations = toObservations(allSubmitted);
+        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allAssigned);
         Map<MasteryEstimationEngine.ConceptKey, MasteryEstimationEngine.ConceptEstimate> estimates =
-                estimationEngine.computeAll(observations, skillMetadata, evidenceProperties);
+                estimationEngine.computeAll(allAssigned, skillMetadata, evidenceProperties);
 
-        Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> existingByKey = indexExistingProfiles(userId);
+        Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> existingByKey =
+                indexExistingProfiles(userId, version);
 
         for (MasteryEstimationEngine.ConceptKey key : touchedKeys) {
             MasteryEstimationEngine.ConceptEstimate est = estimates.get(key);
@@ -106,7 +112,7 @@ public class CompetencyEvidenceService {
             BigDecimal priorProficiency = existing != null ? existing.getProficiencyScore() : null;
             EvidenceStatus priorStatus = existing != null ? existing.getEvidenceStatus() : EvidenceStatus.UNKNOWN;
 
-            StudentCompetencyProfile profile = existing != null ? existing : buildEmptyProfile(user, key);
+            StudentCompetencyProfile profile = existing != null ? existing : buildEmptyProfile(user, key, version);
             profile.applyEstimate(
                     est.proficiencyScore(),
                     est.evidenceStatus(),
@@ -125,7 +131,7 @@ public class CompetencyEvidenceService {
                     est.totalTopics(),
                     est.firstAssessedAt(),
                     est.lastAssessedAt(),
-                    competencyProperties.getAlgorithmVersion()
+                    version
             );
             StudentCompetencyProfile savedProfile = profileRepository.save(profile);
 
@@ -139,7 +145,7 @@ public class CompetencyEvidenceService {
                     .trend(est.trend())
                     .explanationCode(est.explanationCode().name())
                     .explanationParams(est.explanationParams())
-                    .algorithmVersion(competencyProperties.getAlgorithmVersion())
+                    .algorithmVersion(version)
                     .createdAt(attempt.getSubmittedAt())
                     .build());
         }
@@ -147,49 +153,61 @@ public class CompetencyEvidenceService {
 
     /**
      * Deterministically rebuilds all longitudinal competency profiles and events
-     * for a single student from their chronological SUBMITTED attempts.
+     * for a single student under the active algorithm version.
      */
     @Transactional
     public void rebuildForUser(UUID userId) {
         User user = userRepository.findByIdForUpdate(userId).orElseThrow();
-        eventRepository.deleteByUserId(userId);
-        profileRepository.deleteByUserId(userId);
-        processingLogRepository.deleteByUserId(userId);
+        String version = competencyProperties.getAlgorithmVersion();
 
-        List<AssessmentAnswer> allSubmitted = answerRepository.findSubmittedAnswersChronological(userId);
-        if (allSubmitted.isEmpty()) {
+        eventRepository.deleteByUserIdAndAlgorithmVersion(userId, version);
+        profileRepository.deleteByUserIdAndAlgorithmVersion(userId, version);
+        processingLogRepository.deleteByUserIdAndAlgorithmVersion(userId, version);
+
+        List<AssessmentAnswer> allAssigned = loadAssignedEntitiesBounded(userId);
+        if (allAssigned.isEmpty()) {
             return;
         }
 
-        // Group chronologically by attempt and replay
-        Map<UUID, AssessmentAttempt> attemptsInOrder = new LinkedHashMap<>();
-        for (AssessmentAnswer ans : allSubmitted) {
-            attemptsInOrder.putIfAbsent(ans.getAttempt().getId(), ans.getAttempt());
-        }
+        // Order submitted attempts chronologically by submittedAt ASC, attemptId ASC
+        Map<UUID, AssessmentAttempt> submittedAttempts = new LinkedHashMap<>();
+        allAssigned.stream()
+                .map(AssessmentAnswer::getAttempt)
+                .filter(a -> a.getStatus() == AttemptStatus.SUBMITTED)
+                .sorted(java.util.Comparator.comparing(AssessmentAttempt::getSubmittedAt)
+                        .thenComparing(AssessmentAttempt::getId))
+                .forEach(a -> submittedAttempts.putIfAbsent(a.getId(), a));
 
-        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allSubmitted);
-        List<MasteryEstimationEngine.AnswerObservation> prefixObs = new java.util.ArrayList<>();
+        List<MasteryEstimationEngine.AnswerObservation> allObs = allAssigned.stream().map(this::toObservation).toList();
+        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allObs);
         Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> profileCache = new HashMap<>();
 
-        for (AssessmentAttempt attempt : attemptsInOrder.values()) {
-            if (!processingLogRepository.existsById(attempt.getId())) {
-                processingLogRepository.save(new com.evolvia.backend.competency.entity.CompetencyProcessingLog(
-                        attempt.getId(),
-                        competencyProperties.getAlgorithmVersion(),
-                        Instant.now()));
+        // All STARTED (unsubmitted) observations are always present for conservative exposure tracking
+        List<MasteryEstimationEngine.AnswerObservation> startedObs = allObs.stream()
+                .filter(o -> o.attemptStatus() == AttemptStatus.STARTED)
+                .toList();
+
+        Set<UUID> includedSubmittedAttemptIds = new HashSet<>();
+        for (AssessmentAttempt attempt : submittedAttempts.values()) {
+            includedSubmittedAttemptIds.add(attempt.getId());
+            CompetencyProcessingLogId logId = new CompetencyProcessingLogId(attempt.getId(), version);
+            if (!processingLogRepository.existsById(logId)) {
+                processingLogRepository.save(new CompetencyProcessingLog(logId, Instant.now()));
             }
 
+            List<MasteryEstimationEngine.AnswerObservation> prefixObs = new ArrayList<>(startedObs);
             Set<MasteryEstimationEngine.ConceptKey> touched = new HashSet<>();
-            for (AssessmentAnswer ans : allSubmitted) {
-                if (ans.getAttempt().getId().equals(attempt.getId())) {
-                    prefixObs.add(toObservation(ans));
-                    Question q = ans.getQuestion();
-                    touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SKILL, q.getSkill().getId()));
-                    if (q.getTopic() != null) {
-                        touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.TOPIC, q.getTopic().getId()));
-                    }
-                    if (q.getSubtopic() != null) {
-                        touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SUBTOPIC, q.getSubtopic().getId()));
+            for (MasteryEstimationEngine.AnswerObservation obs : allObs) {
+                if (includedSubmittedAttemptIds.contains(obs.attemptId())) {
+                    prefixObs.add(obs);
+                    if (obs.attemptId().equals(attempt.getId())) {
+                        touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SKILL, obs.skillId()));
+                        if (obs.topicId() != null) {
+                            touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.TOPIC, obs.topicId()));
+                        }
+                        if (obs.subtopicId() != null) {
+                            touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SUBTOPIC, obs.subtopicId()));
+                        }
                     }
                 }
             }
@@ -206,7 +224,7 @@ public class CompetencyEvidenceService {
                 BigDecimal priorProficiency = existing != null ? existing.getProficiencyScore() : null;
                 EvidenceStatus priorStatus = existing != null ? existing.getEvidenceStatus() : EvidenceStatus.UNKNOWN;
 
-                StudentCompetencyProfile profile = existing != null ? existing : buildEmptyProfile(user, key);
+                StudentCompetencyProfile profile = existing != null ? existing : buildEmptyProfile(user, key, version);
                 profile.applyEstimate(
                         est.proficiencyScore(),
                         est.evidenceStatus(),
@@ -225,7 +243,7 @@ public class CompetencyEvidenceService {
                         est.totalTopics(),
                         est.firstAssessedAt(),
                         est.lastAssessedAt(),
-                        competencyProperties.getAlgorithmVersion()
+                        version
                 );
                 StudentCompetencyProfile saved = profileRepository.save(profile);
                 profileCache.put(key, saved);
@@ -240,7 +258,7 @@ public class CompetencyEvidenceService {
                         .trend(est.trend())
                         .explanationCode(est.explanationCode().name())
                         .explanationParams(est.explanationParams())
-                        .algorithmVersion(competencyProperties.getAlgorithmVersion())
+                        .algorithmVersion(version)
                         .createdAt(attempt.getSubmittedAt())
                         .build());
             }
@@ -277,10 +295,33 @@ public class CompetencyEvidenceService {
         };
     }
 
-    private Map<UUID, MasteryEstimationEngine.SkillMetadata> loadSkillMetadata(List<AssessmentAnswer> answers) {
+    private List<AssessmentAnswer> loadAssignedEntitiesBounded(UUID userId) {
+        List<AssessmentAnswer> all = new ArrayList<>();
+        int page = 0;
+        while (true) {
+            List<AssessmentAnswer> chunk = answerRepository.findAssignedAnswersChronological(
+                    userId, PageRequest.of(page, ANSWER_PAGE_SIZE));
+            if (chunk.isEmpty()) {
+                break;
+            }
+            all.addAll(chunk);
+            if (chunk.size() < ANSWER_PAGE_SIZE) {
+                break;
+            }
+            page++;
+        }
+        return all;
+    }
+
+    private List<MasteryEstimationEngine.AnswerObservation> loadAssignedObservationsBounded(UUID userId) {
+        return loadAssignedEntitiesBounded(userId).stream().map(this::toObservation).toList();
+    }
+
+    private Map<UUID, MasteryEstimationEngine.SkillMetadata> loadSkillMetadata(
+            List<MasteryEstimationEngine.AnswerObservation> observations) {
         Set<UUID> skillIds = new HashSet<>();
-        for (AssessmentAnswer ans : answers) {
-            skillIds.add(ans.getQuestion().getSkill().getId());
+        for (MasteryEstimationEngine.AnswerObservation obs : observations) {
+            skillIds.add(obs.skillId());
         }
         Map<UUID, MasteryEstimationEngine.SkillMetadata> map = new HashMap<>();
         for (UUID skillId : skillIds) {
@@ -291,15 +332,14 @@ public class CompetencyEvidenceService {
         return map;
     }
 
-    private List<MasteryEstimationEngine.AnswerObservation> toObservations(List<AssessmentAnswer> answers) {
-        return answers.stream().map(this::toObservation).toList();
-    }
-
     private MasteryEstimationEngine.AnswerObservation toObservation(AssessmentAnswer ans) {
         Question q = ans.getQuestion();
+        AssessmentAttempt attempt = ans.getAttempt();
         return new MasteryEstimationEngine.AnswerObservation(
-                ans.getAttempt().getId(),
-                ans.getAttempt().getSubmittedAt(),
+                attempt.getId(),
+                attempt.getStatus(),
+                attempt.getStartedAt(),
+                attempt.getSubmittedAt(),
                 q.getId(),
                 q.getQuestionGroupId(),
                 q.getDifficulty(),
@@ -310,15 +350,16 @@ public class CompetencyEvidenceService {
         );
     }
 
-    private Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> indexExistingProfiles(UUID userId) {
+    private Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> indexExistingProfiles(
+            UUID userId, String version) {
         Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> map = new HashMap<>();
-        for (StudentCompetencyProfile p : profileRepository.findByUserId(userId)) {
+        for (StudentCompetencyProfile p : profileRepository.findByUserIdAndAlgorithmVersionAndIsActiveTrue(userId, version)) {
             map.put(new MasteryEstimationEngine.ConceptKey(p.getGranularity(), p.conceptId()), p);
         }
         return map;
     }
 
-    private StudentCompetencyProfile buildEmptyProfile(User user, MasteryEstimationEngine.ConceptKey key) {
+    private StudentCompetencyProfile buildEmptyProfile(User user, MasteryEstimationEngine.ConceptKey key, String version) {
         Skill skill = key.granularity() == ConceptGranularity.SKILL
                 ? skillRepository.getReferenceById(key.conceptId()) : null;
         SkillTopic topic = key.granularity() == ConceptGranularity.TOPIC
@@ -333,10 +374,11 @@ public class CompetencyEvidenceService {
                 .topic(topic)
                 .subtopic(subtopic)
                 .evidenceStatus(EvidenceStatus.UNKNOWN)
-                .proficiencyBand(com.evolvia.backend.competency.entity.ProficiencyBand.UNVERIFIED)
+                .proficiencyBand(ProficiencyBand.UNVERIFIED)
                 .trend(com.evolvia.backend.competency.entity.CompetencyTrend.INSUFFICIENT_HISTORY)
                 .effectiveQuestionCount(BigDecimal.ZERO)
-                .algorithmVersion(competencyProperties.getAlgorithmVersion())
+                .algorithmVersion(version)
+                .isActive(true)
                 .build();
     }
 }

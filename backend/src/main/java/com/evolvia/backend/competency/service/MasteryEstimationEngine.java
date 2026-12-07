@@ -2,6 +2,7 @@ package com.evolvia.backend.competency.service;
 
 import com.evolvia.backend.assessment.config.AssessmentEvidenceProperties;
 import com.evolvia.backend.assessment.dto.EvidenceStatus;
+import com.evolvia.backend.assessment.entity.AttemptStatus;
 import com.evolvia.backend.assessment.entity.Difficulty;
 import com.evolvia.backend.competency.entity.CompetencyExplanationCode;
 import com.evolvia.backend.competency.entity.CompetencyTrend;
@@ -13,6 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,8 +27,15 @@ import java.util.UUID;
 /**
  * Pure, deterministic longitudinal mastery estimation engine ({@code EVOLVIA_LONGITUDINAL_V1}).
  *
- * <p>Combines difficulty weighting, question-group exposure saturation, and chronological
- * recency decay across non-saturated attempts without uncalibrated IRT/BKT assumptions.
+ * <p>Guarantees:
+ * <ul>
+ *   <li>Conservative exposure tracking uses ALL assigned attempts (STARTED + SUBMITTED)
+ *       ordered by assignment chronology {@code (startedAt ASC, attemptId ASC, questionId ASC)}.</li>
+ *   <li>Graded proficiency and independent evidence use SUBMITTED attempts only, ordered
+ *       by {@code (submittedAt ASC, attemptId ASC)}.</li>
+ *   <li>Difficulty weights affect proficiency numerator/denominator ONLY, never
+ *       {@code distinctQuestionGroups} or {@code effectiveQuestionCount}.</li>
+ * </ul>
  */
 @Component
 public class MasteryEstimationEngine {
@@ -35,11 +44,13 @@ public class MasteryEstimationEngine {
     private static final double RECENCY_DECAY = 0.85;
     private static final double TREND_THRESHOLD_POINTS = 8.0;
 
-    private record AttemptAggregate(double weight, double scoreSum, double accuracyPct) {
+    private record AttemptAggregate(double weight, double scoreSum, double accuracyPct, int distinctGroups) {
     }
 
     public record AnswerObservation(
             UUID attemptId,
+            AttemptStatus attemptStatus,
+            Instant startedAt,
             Instant submittedAt,
             UUID questionId,
             UUID questionGroupId,
@@ -49,6 +60,19 @@ public class MasteryEstimationEngine {
             UUID subtopicId,
             boolean correct
     ) {
+        public AnswerObservation(
+                UUID attemptId,
+                Instant submittedAt,
+                UUID questionId,
+                UUID questionGroupId,
+                Difficulty difficulty,
+                UUID skillId,
+                UUID topicId,
+                UUID subtopicId,
+                boolean correct) {
+            this(attemptId, AttemptStatus.SUBMITTED, submittedAt, submittedAt, questionId, questionGroupId,
+                    difficulty, skillId, topicId, subtopicId, correct);
+        }
     }
 
     public record ConceptKey(ConceptGranularity granularity, UUID conceptId) {
@@ -82,36 +106,55 @@ public class MasteryEstimationEngine {
     }
 
     public Map<ConceptKey, ConceptEstimate> computeAll(
-            List<AnswerObservation> chronologicalAnswers,
+            List<AnswerObservation> assignedChronologicalAnswers,
             Map<UUID, SkillMetadata> skillMetadataById,
             AssessmentEvidenceProperties thresholds) {
-        if (chronologicalAnswers.isEmpty()) {
+        if (assignedChronologicalAnswers.isEmpty()) {
             return Map.of();
         }
 
-        // 1. Compute global per-user encounter index k_i for each question_group_id
+        // 1. Sort deterministically by assignment chronology (startedAt ASC, attemptId ASC, questionId ASC)
+        List<AnswerObservation> exposureOrdered = assignedChronologicalAnswers.stream()
+                .sorted(Comparator.comparing(AnswerObservation::startedAt)
+                        .thenComparing(AnswerObservation::attemptId)
+                        .thenComparing(AnswerObservation::questionId))
+                .toList();
+
+        // 2. Compute global per-user encounter index k_i across STARTED + SUBMITTED assignments
         Map<UUID, Integer> groupEncounters = new HashMap<>();
-        record WeightedObservation(AnswerObservation obs, int encounterIndex, double diffWeight, double expWeight) {
+        record WeightedObservation(AnswerObservation obs, double diffWeight, double expWeight) {
             double effectiveWeight() {
                 return diffWeight * expWeight;
             }
         }
 
-        List<WeightedObservation> weighted = new ArrayList<>(chronologicalAnswers.size());
-        for (AnswerObservation obs : chronologicalAnswers) {
+        List<WeightedObservation> submittedWeighted = new ArrayList<>();
+        for (AnswerObservation obs : exposureOrdered) {
             UUID groupId = obs.questionGroupId() != null ? obs.questionGroupId() : obs.questionId();
             int encounter = groupEncounters.merge(groupId, 1, Integer::sum);
-            weighted.add(new WeightedObservation(
-                    obs,
-                    encounter,
-                    difficultyWeight(obs.difficulty()),
-                    exposureWeight(encounter)
-            ));
+            if (obs.attemptStatus() == AttemptStatus.SUBMITTED) {
+                submittedWeighted.add(new WeightedObservation(
+                        obs,
+                        difficultyWeight(obs.difficulty()),
+                        exposureWeight(encounter)
+                ));
+            }
         }
 
-        // 2. Partition into ConceptKey buckets (no double-counting within a concept)
+        if (submittedWeighted.isEmpty()) {
+            return Map.of();
+        }
+
+        // 3. Re-order graded SUBMITTED observations by submission chronology (submittedAt ASC, attemptId ASC, questionId ASC)
+        List<WeightedObservation> gradedChronological = submittedWeighted.stream()
+                .sorted(Comparator.comparing((WeightedObservation w) -> w.obs().submittedAt())
+                        .thenComparing(w -> w.obs().attemptId())
+                        .thenComparing(w -> w.obs().questionId()))
+                .toList();
+
+        // 4. Partition into ConceptKey buckets (no double-counting within a concept)
         Map<ConceptKey, List<WeightedObservation>> byConcept = new LinkedHashMap<>();
-        for (WeightedObservation wo : weighted) {
+        for (WeightedObservation wo : gradedChronological) {
             AnswerObservation obs = wo.obs();
             byConcept.computeIfAbsent(new ConceptKey(ConceptGranularity.SKILL, obs.skillId()), k -> new ArrayList<>()).add(wo);
             if (obs.topicId() != null) {
@@ -122,7 +165,7 @@ public class MasteryEstimationEngine {
             }
         }
 
-        // 3. Estimate each concept independently
+        // 5. Estimate each concept independently
         Map<ConceptKey, ConceptEstimate> results = new LinkedHashMap<>();
         for (Map.Entry<ConceptKey, List<WeightedObservation>> entry : byConcept.entrySet()) {
             ConceptKey key = entry.getKey();
@@ -140,7 +183,6 @@ public class MasteryEstimationEngine {
             Instant firstAt = null;
             Instant lastAt = null;
 
-            // Group by chronological attemptId
             Map<UUID, List<WeightedObservation>> byAttempt = new LinkedHashMap<>();
             for (WeightedObservation wo : list) {
                 AnswerObservation obs = wo.obs();
@@ -161,6 +203,7 @@ public class MasteryEstimationEngine {
                 if (wo.expWeight() == 0.0) {
                     saturatedAnswers++;
                 }
+                // Independent evidence uses exposure weight ONLY (never difficulty weight)
                 totalEffectiveCount += wo.expWeight();
                 if (firstAt == null || obs.submittedAt().isBefore(firstAt)) {
                     firstAt = obs.submittedAt();
@@ -175,15 +218,19 @@ public class MasteryEstimationEngine {
             for (List<WeightedObservation> attemptObs : byAttempt.values()) {
                 double wSum = 0.0;
                 double sSum = 0.0;
+                Set<UUID> attemptGroups = new HashSet<>();
                 for (WeightedObservation wo : attemptObs) {
                     double w = wo.effectiveWeight();
                     wSum += w;
                     if (wo.obs().correct()) {
                         sSum += w;
                     }
+                    if (wo.expWeight() > 0.0) {
+                        attemptGroups.add(wo.obs().questionGroupId() != null ? wo.obs().questionGroupId() : wo.obs().questionId());
+                    }
                 }
                 if (wSum > 0.0) {
-                    contributing.add(new AttemptAggregate(wSum, sSum, (sSum / wSum) * 100.0));
+                    contributing.add(new AttemptAggregate(wSum, sSum, (sSum / wSum) * 100.0, attemptGroups.size()));
                 }
             }
 
@@ -203,12 +250,9 @@ public class MasteryEstimationEngine {
                 }
             }
 
-            // Comparable attempts (weight >= 1.0) for consistency & trend
-            List<AttemptAggregate> comparable = contributing.stream()
-                    .filter(a -> a.weight() >= 0.80)
-                    .toList();
-            BigDecimal consistency = computeConsistency(comparable);
-            CompetencyTrend trend = computeTrend(comparable, distinctGroups.size());
+            List<AttemptAggregate> comparable = filterComparableAttempts(key.granularity(), contributing);
+            BigDecimal consistency = computeSampleConsistency(comparable);
+            CompetencyTrend trend = computeTrend(key.granularity(), comparable, distinctGroups.size());
 
             SkillMetadata skillMeta = key.granularity() == ConceptGranularity.SKILL
                     ? skillMetadataById.getOrDefault(key.conceptId(), new SkillMetadata(1, 1))
@@ -285,6 +329,74 @@ public class MasteryEstimationEngine {
         return 0.00;
     }
 
+    private List<AttemptAggregate> filterComparableAttempts(
+            ConceptGranularity granularity,
+            List<AttemptAggregate> contributing) {
+        int minGroupsPerAttempt = switch (granularity) {
+            case SKILL -> 3;
+            case TOPIC -> 2;
+            case SUBTOPIC -> 1;
+        };
+        double minWeightPerAttempt = switch (granularity) {
+            case SKILL -> 2.40;
+            case TOPIC -> 1.60;
+            case SUBTOPIC -> 0.80;
+        };
+        return contributing.stream()
+                .filter(a -> a.distinctGroups() >= minGroupsPerAttempt && a.weight() >= minWeightPerAttempt)
+                .toList();
+    }
+
+    /**
+     * Sample-stddev consistency (n - 1 denominator), deferred (null) when fewer
+     * than 3 comparable attempts exist so sparse histories do not display noisy metrics.
+     */
+    private BigDecimal computeSampleConsistency(List<AttemptAggregate> comparable) {
+        if (comparable.size() < 3) {
+            return null;
+        }
+        double mean = comparable.stream().mapToDouble(AttemptAggregate::accuracyPct).average().orElse(0.0);
+        double sqSum = 0.0;
+        for (AttemptAggregate a : comparable) {
+            double d = (a.accuracyPct() - mean) / 100.0;
+            sqSum += d * d;
+        }
+        double sampleVar = sqSum / (comparable.size() - 1);
+        double consistency = Math.max(0.0, Math.min(1.0, 1.0 - Math.sqrt(sampleVar)));
+        return BigDecimal.valueOf(consistency).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private CompetencyTrend computeTrend(
+            ConceptGranularity granularity,
+            List<AttemptAggregate> comparable,
+            int distinctGroups) {
+        int minTotalDistinctGroups = granularity == ConceptGranularity.SUBTOPIC ? 2 : 4;
+        if (comparable.size() < 2 || distinctGroups < minTotalDistinctGroups) {
+            return CompetencyTrend.INSUFFICIENT_HISTORY;
+        }
+        int mid = comparable.size() / 2;
+        double priorAvg = weightedWindowMean(comparable.subList(0, mid));
+        double recentAvg = weightedWindowMean(comparable.subList(mid, comparable.size()));
+        double delta = recentAvg - priorAvg;
+        if (delta >= TREND_THRESHOLD_POINTS) {
+            return CompetencyTrend.IMPROVING;
+        }
+        if (delta <= -TREND_THRESHOLD_POINTS) {
+            return CompetencyTrend.DECLINING;
+        }
+        return CompetencyTrend.STABLE;
+    }
+
+    private double weightedWindowMean(List<AttemptAggregate> window) {
+        double wSum = 0.0;
+        double sSum = 0.0;
+        for (AttemptAggregate a : window) {
+            wSum += a.weight();
+            sSum += a.scoreSum();
+        }
+        return wSum > 0.0 ? (sSum / wSum) * 100.0 : 0.0;
+    }
+
     private EvidenceStatus classifyEvidence(
             ConceptGranularity granularity,
             int distinctGroups,
@@ -344,48 +456,6 @@ public class MasteryEstimationEngine {
             return ProficiencyBand.DEVELOPING;
         }
         return ProficiencyBand.FOUNDATIONAL;
-    }
-
-    private BigDecimal computeConsistency(List<AttemptAggregate> comparable) {
-        if (comparable.size() < 2) {
-            return null;
-        }
-        double mean = comparable.stream().mapToDouble(AttemptAggregate::accuracyPct).average().orElse(0.0);
-        double var = 0.0;
-        for (AttemptAggregate a : comparable) {
-            double d = (a.accuracyPct() - mean) / 100.0;
-            var += d * d;
-        }
-        var /= comparable.size();
-        double consistency = Math.max(0.0, Math.min(1.0, 1.0 - Math.sqrt(var)));
-        return BigDecimal.valueOf(consistency).setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private CompetencyTrend computeTrend(List<AttemptAggregate> comparable, int distinctGroups) {
-        if (comparable.size() < 2 || distinctGroups < 4) {
-            return CompetencyTrend.INSUFFICIENT_HISTORY;
-        }
-        int mid = comparable.size() / 2;
-        double priorAvg = weightedWindowMean(comparable.subList(0, mid));
-        double recentAvg = weightedWindowMean(comparable.subList(mid, comparable.size()));
-        double delta = recentAvg - priorAvg;
-        if (delta >= TREND_THRESHOLD_POINTS) {
-            return CompetencyTrend.IMPROVING;
-        }
-        if (delta <= -TREND_THRESHOLD_POINTS) {
-            return CompetencyTrend.DECLINING;
-        }
-        return CompetencyTrend.STABLE;
-    }
-
-    private double weightedWindowMean(List<AttemptAggregate> window) {
-        double wSum = 0.0;
-        double sSum = 0.0;
-        for (AttemptAggregate a : window) {
-            wSum += a.weight();
-            sSum += a.scoreSum();
-        }
-        return wSum > 0.0 ? (sSum / wSum) * 100.0 : 0.0;
     }
 
     private CompetencyExplanationCode selectExplanationCode(

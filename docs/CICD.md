@@ -19,10 +19,10 @@ flowchart LR
 - **Failure Artifacts**: Surefire test reports are uploaded on backend failure with `retention-days: 7`.
 
 ## 3. Pipeline Stages
-1. **Backend (`backend`)**: Java 21 Temurin, Maven dependency cache, `./mvnw verify -Dspring.profiles.active=test -B` (unit tests, Spring Boot MockMvc integration tests, longitudinal concurrency/idempotency tests, and PostgreSQL 16 Testcontainers Flyway `V0_1`–`V13` & `V12 -> V13` upgrade verification).
+1. **Backend (`backend`)**: Java 21 Temurin, Maven dependency cache, `./mvnw verify -Dspring.profiles.active=test -B` (unit tests, Spring Boot MockMvc integration tests, longitudinal concurrency/idempotency tests, and PostgreSQL 16 Testcontainers Flyway `V0_1`–`V14` & `V12 -> V14` upgrade verification).
 2. **Frontend (`frontend`)**: Node 24, npm cache, `npm ci`, `npm test` (18 unit tests), `npm run lint` (`oxlint`), `npm audit --omit=dev --audit-level=critical`, and `npm run build` (`tsc -b && vite build`).
-3. **Docker 512 MiB Smoke (`docker`)**: Builds `backend/Dockerfile` once, boots PostgreSQL 16 + `evolvia-backend:ci` constrained to `-m 512m --memory-swap 512m`, and verifies `/actuator/health` (`UP`) and `/actuator/info` (`1.3.0`).
-4. **Deferred in CI**: Full headless Playwright browser E2E in GitHub Actions is deferred to keep free-tier runner minutes lean and avoid flaky cold-start timings; Playwright E2E is executed locally before release against a 512 MiB Docker container and `vite preview`.
+3. **Docker 512 MiB Smoke (`docker`)**: Builds `backend/Dockerfile` once, boots PostgreSQL 16 + `evolvia-backend:ci` constrained to `-m 512m --memory-swap 512m`, verifies `/actuator/health` (`UP`, dumping container logs on failure) and `/actuator/info` dynamically matching `application.yml` (`1.3.0`).
+4. **Deferred in CI**: Full headless Playwright browser E2E in GitHub Actions is deferred to keep free-tier runner minutes lean and avoid flaky cold-start timings; Playwright E2E is executed locally before release against a 512 MiB Docker container and `vite preview`. Container image vulnerability scanning via the free open-source **Trivy CLI** (`trivy image`) is likewise a zero-cost optional addition deferred for a future CI iteration.
 
 ## 4. Controlled Backend-First Deployment Sequencing
 Independent Render and Cloudflare Pages auto-deployments do **not** guarantee cross-service ordering. For releases with migrations or new APIs:
@@ -35,8 +35,8 @@ Independent Render and Cloudflare Pages auto-deployments do **not** guarantee cr
 
 ## 5. Rollback & Recovery Strategy
 - **Frontend/Backend Rollback Order**: Always restore the compatible prior Frontend on Cloudflare Pages **before** reverting Backend on Render.
-- **Database Compatibility**: Migrations `V1`–`V13` are strictly additive. Never disable Flyway validation permanently and never destructively reverse migrations or overwrite live student data with an old backup without explicit authorization.
-- **Failed Migration Recovery**: Fix forward with a new versioned migration (`V14+`); never edit an already-applied migration.
+- **Database Compatibility**: Migrations `V1`–`V14` are strictly additive. Never disable Flyway validation permanently and never destructively reverse migrations or overwrite live student data with an old backup without explicit authorization.
+- **Failed Migration Recovery**: Fix forward with a new versioned migration (`V15+`); never edit an already-applied migration.
 
 ## 6. Infrastructure Cost & Limitations
 - **Current Cost**: **INR 0/month** across GitHub Actions Free, Render Free (512 MiB), Cloudflare Pages Free, and Neon Free. Future free-tier limits and cold-start timings (`30–50s` Render, `1–3s` Neon) are not guaranteed.

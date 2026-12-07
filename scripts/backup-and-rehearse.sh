@@ -67,12 +67,12 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
-echo "[4/6] Restoring backup into isolated PostgreSQL 16..."
+echo "[4/6] Restoring backup into isolated PostgreSQL 16 (filtering Neon pg_attver metadata)..."
 docker run --rm --network "$NET_NAME" \
   -e PGPASSWORD=restorepass \
   -v "${BACKUP_DIR}:/backups:ro" \
   postgres:16-alpine \
-  pg_restore -h "$PG_NAME" -U evolvia_app -d evolvia --no-owner --no-acl "/backups/${DUMP_FILE}"
+  sh -c "pg_restore --no-owner --no-acl -f - '/backups/${DUMP_FILE}' | grep -v 'SET (pg_attver=' | psql -h '${PG_NAME}' -U evolvia_app -d evolvia -v ON_ERROR_STOP=1 -q"
 
 echo "--- Pre-migration (restored) counts ---"
 docker exec "$PG_NAME" psql -U evolvia_app -d evolvia -c \

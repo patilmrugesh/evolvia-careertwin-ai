@@ -288,6 +288,17 @@ class TaxonomyMigrationAndIntegrityTest {
                 "INSERT INTO assessment_attempts (id, user_id, scope_type, target_skill_id, target_topic_id, status) VALUES (?, ?, 'SKILL', ?, ?, 'STARTED')",
                 UUID.randomUUID(), testUserId, skillJava, javaTopicId
         )).hasMessageContaining("chk_assessment_attempts_scope_xor");
+
+        // 12. V13 competency profile XOR check rejects invalid concept granularity combinations
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                """
+                INSERT INTO student_competency_profiles (
+                    id, user_id, granularity, skill_id, topic_id, evidence_status, proficiency_band, trend
+                ) VALUES (?, ?, 'SKILL', ?, ?, 'UNKNOWN', 'UNVERIFIED', 'INSUFFICIENT_HISTORY')
+                """,
+                UUID.randomUUID(), testUserId, skillJava, javaTopicId
+        )).hasMessageContaining("chk_competency_profile_concept_xor");
+
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", testUserId);
     }
 
@@ -365,7 +376,34 @@ class TaxonomyMigrationAndIntegrityTest {
                 var rsTopics = stmt.executeQuery("SELECT COUNT(*) FROM skill_topics");
                 assertThat(rsTopics.next()).isTrue();
                 assertThat(rsTopics.getInt(1)).isEqualTo(40);
+
+                var rsCompetencyTable = stmt.executeQuery("SELECT COUNT(*) FROM student_competency_profiles");
+                assertThat(rsCompetencyTable.next()).isTrue();
             }
+        }
+    }
+
+    @Test
+    void upgradeFromV12ToV15_preservesHistoricalAttemptsAndAddsVersionedCompetencySchema() {
+        try (PostgreSQLContainer<?> upgradeDb = new PostgreSQLContainer<>("postgres:16-alpine")
+                .withDatabaseName("evolvia_v12_to_v15")
+                .withUsername("evolvia_test")
+                .withPassword("evolvia_test")) {
+            upgradeDb.start();
+            Flyway v12Flyway = Flyway.configure()
+                    .dataSource(upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword())
+                    .locations("classpath:db/migration")
+                    .target("12")
+                    .load();
+            v12Flyway.migrate();
+
+            Flyway v15Flyway = Flyway.configure()
+                    .dataSource(upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword())
+                    .locations("classpath:db/migration")
+                    .load();
+            var result = v15Flyway.migrate();
+            assertThat(result.migrationsExecuted).isEqualTo(3);
+            assertThat(result.targetSchemaVersion).isEqualTo("15");
         }
     }
 }

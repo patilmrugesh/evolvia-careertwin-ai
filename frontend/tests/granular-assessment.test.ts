@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  buildAssessmentScopeParams,
   evidenceStatusDescription,
   formatEvidenceStatusLabel,
   formatScopeTypeLabel,
+  isGranularScope,
   parseScopeTypeParam,
+  resolveAssessmentSelectionFromSearchParams,
 } from '../src/lib/assessment.ts'
 import type { AssessmentCoverage, EvidenceStatus } from '../src/types/api.ts'
 
@@ -57,4 +60,76 @@ test('coverage preview metadata accurately reflects canStart and difficulty dist
     topicCoverage.easyCount + topicCoverage.mediumCount + topicCoverage.hardCount,
     topicCoverage.availableQuestions
   )
+})
+
+test('resolveAssessmentSelectionFromSearchParams prefills Mastery and Skill Explorer entry points cleanly', () => {
+  const skillEntry = resolveAssessmentSelectionFromSearchParams(
+    new URLSearchParams('scopeType=SKILL&scopeId=skill-1')
+  )
+  assert.deepEqual(skillEntry, {
+    scopeType: 'SKILL',
+    skillId: 'skill-1',
+    topicId: '',
+    subtopicId: '',
+  })
+
+  const topicEntry = resolveAssessmentSelectionFromSearchParams(
+    new URLSearchParams('scopeType=TOPIC&scopeId=topic-1&skillId=skill-1')
+  )
+  assert.deepEqual(topicEntry, {
+    scopeType: 'TOPIC',
+    skillId: 'skill-1',
+    topicId: 'topic-1',
+    subtopicId: '',
+  })
+
+  const subtopicEntry = resolveAssessmentSelectionFromSearchParams(
+    new URLSearchParams('scopeType=SUBTOPIC&scopeId=sub-1&skillId=skill-1&topicId=topic-1')
+  )
+  assert.deepEqual(subtopicEntry, {
+    scopeType: 'SUBTOPIC',
+    skillId: 'skill-1',
+    topicId: 'topic-1',
+    subtopicId: 'sub-1',
+  })
+
+  const defaultEntry = resolveAssessmentSelectionFromSearchParams(new URLSearchParams())
+  assert.deepEqual(defaultEntry, {
+    scopeType: 'ROLE',
+    skillId: '',
+    topicId: '',
+    subtopicId: '',
+  })
+})
+
+test('buildAssessmentScopeParams strips stale topic/subtopic IDs when broadening scope', () => {
+  const subtopicParams = buildAssessmentScopeParams({
+    scopeType: 'SUBTOPIC',
+    skillId: 'skill-1',
+    topicId: 'topic-1',
+    subtopicId: 'sub-1',
+  })
+  assert.equal(subtopicParams.toString(), 'scopeType=SUBTOPIC&scopeId=sub-1&skillId=skill-1&topicId=topic-1')
+
+  const topicParams = buildAssessmentScopeParams({
+    scopeType: 'TOPIC',
+    skillId: 'skill-1',
+    topicId: 'topic-1',
+    subtopicId: 'sub-1',
+  })
+  assert.equal(topicParams.toString(), 'scopeType=TOPIC&scopeId=topic-1&skillId=skill-1')
+
+  const skillParams = buildAssessmentScopeParams({
+    scopeType: 'SKILL',
+    skillId: 'skill-1',
+    topicId: 'topic-1',
+    subtopicId: 'sub-1',
+  })
+  assert.equal(skillParams.toString(), 'scopeType=SKILL&scopeId=skill-1')
+
+  assert.equal(isGranularScope('SKILL'), true)
+  assert.equal(isGranularScope('TOPIC'), true)
+  assert.equal(isGranularScope('SUBTOPIC'), true)
+  assert.equal(isGranularScope('ROLE'), false)
+  assert.equal(isGranularScope('COMPREHENSIVE'), false)
 })

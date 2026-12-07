@@ -223,9 +223,14 @@ export function DashboardPage() {
                 Latest server-scored assessment results per skill (unassessed skills are omitted, not shown as 0%).
               </p>
             </div>
-            <Link to="/assessments" className="text-xs font-medium text-primary hover:underline">
-              History
-            </Link>
+            <div className="flex items-center gap-3 shrink-0">
+              <Link to="/competencies" className="text-xs font-medium text-primary hover:underline">
+                Mastery
+              </Link>
+              <Link to="/assessments" className="text-xs font-medium text-primary hover:underline">
+                History
+              </Link>
+            </div>
           </div>
 
           {competencyChartData.length === 0 ? (

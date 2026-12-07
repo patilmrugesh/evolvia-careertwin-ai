@@ -548,6 +548,84 @@ export interface SubtopicDetail {
   resources: TaxonomyLearningResource[]
 }
 
+// ── Longitudinal Competency & Mastery Tracking (V1.3) ────────────────────
+
+export type ConceptGranularity = 'SKILL' | 'TOPIC' | 'SUBTOPIC'
+export type ProficiencyBand =
+  | 'UNVERIFIED'
+  | 'FOUNDATIONAL'
+  | 'DEVELOPING'
+  | 'PROFICIENT'
+  | 'STRONG_KNOWLEDGE'
+export type CompetencyTrend = 'INSUFFICIENT_HISTORY' | 'IMPROVING' | 'STABLE' | 'DECLINING'
+
+export interface CompetencyProfile {
+  conceptId: string
+  conceptName: string
+  granularity: ConceptGranularity
+  proficiencyScore: number | null
+  evidenceStatus: EvidenceStatus
+  proficiencyBand: ProficiencyBand
+  trend: CompetencyTrend
+  consistencyScore: number | null
+  distinctQuestionGroups: number
+  effectiveQuestionCount: number
+  correctCount: number
+  totalAnswers: number
+  contributingAttempts: number
+  easyCount: number
+  mediumCount: number
+  hardCount: number
+  coveredTopics: number
+  totalTopics: number
+  firstAssessedAt: string | null
+  lastAssessedAt: string | null
+  algorithmVersion: string
+}
+
+export interface CompetencyEvent {
+  eventId: string
+  attemptId: string
+  conceptId: string
+  conceptName: string
+  granularity: ConceptGranularity
+  priorProficiency: number | null
+  newProficiency: number | null
+  priorEvidenceStatus: EvidenceStatus
+  newEvidenceStatus: EvidenceStatus
+  trend: CompetencyTrend
+  explanationCode: string
+  explanation: string
+  explanationParams: Record<string, unknown>
+  algorithmVersion: string
+  createdAt: string
+}
+
+export interface CompetencyOverviewResponse {
+  algorithmVersion: string
+  totalSkills: number
+  measuredSkillsCount: number
+  improvingCount: number
+  decliningCount: number
+  reconstructionPending?: boolean
+  skills: CompetencyProfile[]
+  recentEvents: CompetencyEvent[]
+}
+
+export interface CompetencyDetailResponse {
+  profile: CompetencyProfile
+  children: CompetencyProfile[]
+  events: CompetencyEvent[]
+}
+
+export interface CompetencyEventPageResponse {
+  items: CompetencyEvent[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
 export class ApiError extends Error {
   public readonly status: number
   public readonly code: string

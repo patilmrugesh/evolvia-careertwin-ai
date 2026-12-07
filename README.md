@@ -1,7 +1,7 @@
 # Evolvia – CareerTwin AI
 
 **Evolvia – CareerTwin AI** is a cloud-deployed career intelligence platform for engineering students (*Same career. Different students. Different journeys. Continuous evolution.*).  
-**Current Release:** **`v1.2.0`** (Official V1.2 Granular Assessment Intelligence Release — INR 0 Free-Tier Production Deployment).
+**Current Release:** **`v1.2.0`** (Production) · **`release/v1.3.0`** (Local Release Candidate — Individual Mastery Tracking & CI/CD Enhancement).
 
 ## Live Application
 - **Frontend (Cloudflare Pages + Same-Origin Proxy)**: https://evolvia-careertwin-ai.pages.dev

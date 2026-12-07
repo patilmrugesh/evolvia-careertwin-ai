@@ -5,6 +5,11 @@ on:
     branches: [master, 'release/**']
   pull_request:
     branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
   contents: read
@@ -13,6 +18,7 @@ jobs:
   backend:
     name: Backend (Java 21 + Maven Verify)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -23,13 +29,22 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Run Maven verify
+      - name: Run Maven verify (Unit, Integration & PostgreSQL 16 Testcontainers)
         working-directory: backend
         run: ./mvnw verify -Dspring.profiles.active=test -B
 
+      - name: Upload Surefire test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports/
+          retention-days: 7
+
   frontend:
-    name: Frontend (Node 24 + Test, Lint & Build)
+    name: Frontend (Node 24 + Test, Lint, Audit & Build)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -48,10 +63,95 @@ jobs:
         working-directory: frontend
         run: npm test
 
-      - name: Lint
+      - name: Lint (Oxlint)
         working-directory: frontend
         run: npm run lint
 
-      - name: Build
+      - name: Runtime dependency audit (critical)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Type check & Vite production build
         working-directory: frontend
         run: npm run build
+
+  docker:
+    name: Docker 512 MiB Build & PostgreSQL 16 Boot Smoke
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend Docker image
+        run: docker build -t evolvia-backend:ci backend
+
+      - name: Boot PostgreSQL 16 and 512 MiB backend container
+        run: |
+          docker network create evolvia-ci-net
+          docker run -d --name evolvia-ci-pg --network evolvia-ci-net \
+            -e POSTGRES_DB=evolvia -e POSTGRES_USER=evolvia -e POSTGRES_PASSWORD=evolvia \
+            postgres:16-alpine
+          for i in $(seq 1 30); do
+            if docker exec evolvia-ci-pg pg_isready -U evolvia -d evolvia >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker run -d --name evolvia-ci-app --network evolvia-ci-net -p 8080:8080 \
+            -m 512m --memory-swap 512m \
+            -e SPRING_PROFILES_ACTIVE=prod \
+            -e DB_URL=jdbc:postgresql://evolvia-ci-pg:5432/evolvia \
+            -e DB_USERNAME=evolvia -e DB_PASSWORD=evolvia \
+            -e JWT_SECRET=ci-disposable-jwt-secret-at-least-32-chars-long \
+            -e CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:15175 \
+            evolvia-backend:ci
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          if ! curl -sf http://localhost:8080/actuator/health | grep -q '"UP"'; then
+            echo "Health check failed; dumping evolvia-ci-app logs:"
+            docker logs evolvia-ci-app || true
+            exit 1
+          fi
+          APP_VERSION=$(grep -E '^\s*version:' backend/src/main/resources/application.yml | head -n 1 | awk '{print $2}' | tr -d '"' | tr -d "'")
+          echo "Verifying /actuator/info matches application.yml version=${APP_VERSION}"
+          curl -sf http://localhost:8080/actuator/info | grep -q "\"${APP_VERSION}\""
+          docker stats --no-stream --format "{{.Name}}: {{.MemUsage}}" evolvia-ci-app
+
+      - name: Setup Node.js for Playwright @smoke
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Run Playwright @smoke acceptance suite
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install chromium --with-deps
+          VITE_API_PROXY_TARGET=http://localhost:8080 npx vite preview --port 15175 --strictPort >/tmp/vite-preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap "kill $PREVIEW_PID >/dev/null 2>&1 || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:15175 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          ACCEPTANCE_BASE_URL=http://localhost:15175 npm run acceptance:smoke
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-smoke-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+      - name: Cleanup CI containers
+        if: always()
+        run: |
+          docker rm -f evolvia-ci-app evolvia-ci-pg 2>/dev/null || true
+          docker network rm evolvia-ci-net 2>/dev/null || true

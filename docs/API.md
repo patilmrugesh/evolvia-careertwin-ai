@@ -43,3 +43,10 @@ Email valid and <=254 chars, password 12â€“72 UTF-8 bytes (BCrypt), fullName 1â€
 - `POST /api/v1/assessments/start` -> `AssessmentAttemptResponse` (supports legacy `{ roleId }` or granular `{ scopeType, scopeId, questionCount }`; rejects conflicting `roleId` and `scopeType`/`scopeId` with `400 VALIDATION_ERROR`; includes `scopeType`, `scopeId`, `scopeLabel`, `requestedQuestionCount`, `availableQuestionCount`, `coverageNotice`).
 - `POST /api/v1/assessments/submit` & `GET /api/v1/assessments/{attemptId}/results` -> `AssessmentResultResponse` (includes `evidenceStatus` on `skillScores` plus granular `topicScores` and `subtopicScores`).
 - `GET /actuator/info` -> public non-sensitive build/version metadata (`app.name`, `app.version`; `management.info.env.enabled=false`).
+
+## V1.3 Longitudinal Competency Endpoints (`/api/v1/competencies`, `STUDENT` role)
+- `GET /api/v1/competencies/overview` -> `CompetencyOverviewResponse` (all 10 skills with longitudinal proficiency, evidence status, band, trend, and 10 most recent explanations).
+- `GET /api/v1/competencies/skills/{skillId}` -> `CompetencyDetailResponse` (skill profile, child topic profiles, and recent events; `404` if missing).
+- `GET /api/v1/competencies/topics/{topicId}` -> `CompetencyDetailResponse` (topic profile, child subtopic profiles, and recent events).
+- `GET /api/v1/competencies/subtopics/{subtopicId}` -> `CompetencyDetailResponse` (subtopic profile and recent events).
+- `GET /api/v1/competencies/events?granularity={SKILL|TOPIC|SUBTOPIC}&page=0&size=20` -> `CompetencyEventPageResponse` (paginated student-owned explanations; max `size=50`).

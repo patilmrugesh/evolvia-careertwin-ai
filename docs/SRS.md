@@ -1,5 +1,5 @@
 # Evolvia – CareerTwin AI | SRS
-Status: V1.2.0 Officially Released (`v1.2.0`); domain-independent architecture with primary commercial focus on college placements, off-campus placements, and student employability.
+Status: V1.3.0 Local Release Candidate (`release/v1.3.0`; production on `v1.2.0`); domain-independent architecture with primary commercial focus on college placements, off-campus placements, and student employability.
 
 ## Purpose and USP
 Engineering students need actionable, individualized guidance connecting their current competencies to career requirements. Evolvia is an adaptive, mastery-driven Career Digital Twin platform that continuously guides each student toward their individual career goal. Core philosophy: *Same career. Different students. Different journeys. Continuous evolution.* The long-term learning cycle is: `Understand -> Assess -> Analyze -> Personalize -> Learn -> Reassess -> Adapt -> Advance -> Repeat`. Market uniqueness is not yet validated.

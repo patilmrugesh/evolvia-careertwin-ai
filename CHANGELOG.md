@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.0-local] - 2026-12-07 (branch: `release/v1.3.0`, pending release)
+### Implemented Locally (V1.3 – Individual Mastery Tracking & CI/CD Enhancement)
+- **Additive Flyway Migrations (`V13__longitudinal_competency_schema.sql`, `V14__competency_versioning_and_backfill_hardening.sql`)**:
+  - `V13`: Added `student_competency_profiles` (`SKILL` | `TOPIC` | `SUBTOPIC` with strict XOR `chk_competency_profile_concept_xor` and partial unique indexes per granularity), `student_competency_events` (bounded per-attempt delta & structured JSONB explanation parameters), and `competency_processing_log`.
+  - `V14`: Hardened algorithm-version co-existence with composite PK `(attempt_id, algorithm_version)` on `competency_processing_log`, `is_active` + version-scoped unique indexes on `student_competency_profiles`, `(attempt_id, profile_id, algorithm_version)` uniqueness on `student_competency_events`, `question_invalidations` table for excluding compromised items, and `idx_assessment_attempts_user_started_id` for chronological exposure ordering.
+- **Longitudinal Competency Module (`com.evolvia.backend.competency`)**:
+  - `MasteryEstimationEngine` (`EVOLVIA_LONGITUDINAL_V1`): Conservative exposure tracking across both `STARTED` and `SUBMITTED` attempts ordered by `(startedAt ASC, attemptId ASC, questionId ASC)`, grading only `SUBMITTED` attempts (`λ = 0.85`; `EASY=0.80`, `MEDIUM=1.00`, `HARD=1.25`; exposure saturation `1.00 -> 0.35 -> 0.15 -> 0.00` for `k >= 4` encounters). Separates independent evidence counts (`distinctQuestionGroups`, `effectiveQuestionCount`) from difficulty weights, enforces granularity-specific trend comparability (`SKILL >= 3` groups & `>= 2.40` weight, `TOPIC >= 2` & `>= 1.60`, `SUBTOPIC >= 1` & `>= 0.80`), and defers sample-stddev `consistencyScore` (`null`) until `>= 3` comparable attempts exist.
+  - `CompetencyEvidenceService` & `CompetencyBackfillService`: Synchronously updates longitudinal profiles inside `AssessmentService.submitAssessment` using user-level pessimistic locking (`findByIdForUpdate`) + version-aware `competency_processing_log` idempotency, with non-blocking async startup backfill (`25`-user chunks, `500`-row answer pagination) and deterministic `rebuildForUser`. Preserves existing V1.2 Career Match calculations (`app.competency.career-match-source=LATEST_ELIGIBLE`).
+  - `CompetencyController`: Added `/api/v1/competencies/overview`, `/skills/{skillId}`, `/topics/{topicId}`, `/subtopics/{subtopicId}`, and paginated `/events`.
+- **Frontend Mastery Dashboard (`CompetencyDashboardPage.tsx`)**:
+  - Added `/competencies` (`Mastery` nav link in `AppShell.tsx` with `V1.3` footer), Recharts progression timeline, skill/topic/subtopic proficiency & band cards, trend badges, and deterministic explanation history, integrated with `DashboardPage` and `SkillDetailPage`.
+- **CI/CD Enhancement (`.github/workflows/ci.yml`, `docs/CICD.md`)**:
+  - Added `workflow_dispatch`, branch concurrency cancellation (preserving `master`), failure Surefire artifact upload (`retention-days: 7`), `npm audit --omit=dev --audit-level=critical`, and a 512 MiB Docker + PostgreSQL 16 Flyway boot smoke job with dynamic `application.yml` version verification and failure log dumping.
+- **Verification**:
+  - Backend: **90/90** tests passing (`./mvnw verify -Dspring.profiles.active=test`, including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `V0_1`–`V14` + `V12 -> V14` upgrade).
+  - Frontend: **18/18** unit tests passing (`npm test`), `oxlint` **0 warnings, 0 errors**, `npm audit --omit=dev --audit-level=critical` **0 vulnerabilities**, clean `tsc -b && vite build`.
+  - V1.2 Rollback Compatibility: Verified `v1.2.0` container boots with Flyway enabled against `V14`-migrated PostgreSQL 16, executes full student assessment/recommendation/roadmap flow, and V1.3 startup backfill reconstructs missing competency events (`events=10`) on return.
+  - 512 MiB Docker Benchmark & Playwright E2E: `evolvia-backend:v1.3-local` under `-m 512m --memory-swap 512m` measured **312.3 MiB / 512 MiB (60.99%)** idle and **358.9 MiB / 512 MiB (70.10%)** post-workload across `0`/`10`/`100`/`500`-assessment synthetic users + 4 concurrent submissions (`OOMKilled=false`, `RestartCount=0`); Playwright E2E verified `/competencies`, `V1.3` footer, longitudinal updates, Career Match, Roadmap, `360px`/`390px`/`768px`/`1280px` responsiveness, and `0` page/`5xx` errors on `localhost:5173`.
+
 ## [1.2.0] - 2026-12-07
 ### Released (V1.2.0 – Granular Assessment Engine & 160-MCQ Bank)
 - **Additive Flyway Migrations (`V10`–`V12`)**:

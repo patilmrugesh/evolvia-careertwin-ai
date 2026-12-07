@@ -147,7 +147,8 @@ export function SkillDetailPage() {
             <div>
               <CardTitle className="text-2xl">{taxonomy.name}</CardTitle>
               <CardDescription className="mt-1">
-                {taxonomy.topics.length} ordered topics · {taxonomy.questionCount} curated assessment questions
+                Curriculum map: {taxonomy.topics.length} ordered topics · {taxonomy.questionCount}{' '}
+                curated questions, prerequisites, and learning resources.
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -163,6 +164,11 @@ export function SkillDetailPage() {
                 <Button size="sm">
                   <Play className="h-3.5 w-3.5" />
                   Assess Skill
+                </Button>
+              </Link>
+              <Link to="/competencies">
+                <Button variant="outline" size="sm">
+                  Mastery Profile
                 </Button>
               </Link>
             </div>

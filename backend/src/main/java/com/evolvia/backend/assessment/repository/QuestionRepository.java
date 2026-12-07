@@ -42,6 +42,14 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
             QuestionReviewStatus reviewStatus, UUID subtopicId);
 
     @Query("""
+            SELECT COUNT(DISTINCT q.difficulty) FROM Question q
+            WHERE q.skill.id = :skillId
+              AND q.active = true
+              AND q.reviewStatus = com.evolvia.backend.assessment.entity.QuestionReviewStatus.PUBLISHED
+            """)
+    int countDistinctPublishedDifficultiesBySkillId(@Param("skillId") UUID skillId);
+
+    @Query("""
             SELECT q.questionGroupId AS questionGroupId,
                    MAX(att.startedAt) AS lastExposedAt
             FROM AssessmentAnswer ans

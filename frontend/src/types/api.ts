@@ -607,6 +607,7 @@ export interface CompetencyOverviewResponse {
   measuredSkillsCount: number
   improvingCount: number
   decliningCount: number
+  reconstructionPending?: boolean
   skills: CompetencyProfile[]
   recentEvents: CompetencyEvent[]
 }

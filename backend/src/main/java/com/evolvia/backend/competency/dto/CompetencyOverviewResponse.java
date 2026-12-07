@@ -8,6 +8,7 @@ public record CompetencyOverviewResponse(
         int measuredSkillsCount,
         int improvingCount,
         int decliningCount,
+        boolean reconstructionPending,
         List<CompetencyProfileDto> skills,
         List<CompetencyEventDto> recentEvents
 ) {

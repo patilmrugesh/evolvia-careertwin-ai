@@ -176,6 +176,19 @@ export function CompetencyDashboardPage() {
         </Badge>
       </div>
 
+      {overview.reconstructionPending && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <RefreshCw className="h-4 w-4 shrink-0 mt-0.5 animate-spin" />
+          <span>
+            Historical competency reconstruction is currently in progress for previously submitted
+            assessments. Refresh shortly to view updated profiles.
+          </span>
+        </div>
+      )}
+
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>

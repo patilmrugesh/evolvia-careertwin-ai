@@ -26,6 +26,20 @@ public interface CompetencyProcessingLogRepository extends JpaRepository<Compete
             @Param("algorithmVersion") String algorithmVersion,
             Pageable pageable);
 
+    @Query("""
+            SELECT COUNT(a) > 0 FROM AssessmentAttempt a
+            WHERE a.user.id = :userId
+              AND a.status = com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
+              AND NOT EXISTS (
+                  SELECT 1 FROM CompetencyProcessingLog l
+                  WHERE l.id.attemptId = a.id
+                    AND l.id.algorithmVersion = :algorithmVersion
+              )
+            """)
+    boolean existsUnprocessedSubmittedAttemptForUser(
+            @Param("userId") UUID userId,
+            @Param("algorithmVersion") String algorithmVersion);
+
     @Modifying
     @Query(value = """
             DELETE FROM competency_processing_log

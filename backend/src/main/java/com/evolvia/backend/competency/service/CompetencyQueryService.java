@@ -15,6 +15,7 @@ import com.evolvia.backend.competency.entity.ConceptGranularity;
 import com.evolvia.backend.competency.entity.ProficiencyBand;
 import com.evolvia.backend.competency.entity.StudentCompetencyEvent;
 import com.evolvia.backend.competency.entity.StudentCompetencyProfile;
+import com.evolvia.backend.competency.repository.CompetencyProcessingLogRepository;
 import com.evolvia.backend.competency.repository.StudentCompetencyEventRepository;
 import com.evolvia.backend.competency.repository.StudentCompetencyProfileRepository;
 import com.evolvia.backend.taxonomy.entity.SkillSubtopic;
@@ -46,6 +47,7 @@ public class CompetencyQueryService {
     private final SkillSubtopicRepository skillSubtopicRepository;
     private final StudentCompetencyProfileRepository profileRepository;
     private final StudentCompetencyEventRepository eventRepository;
+    private final CompetencyProcessingLogRepository processingLogRepository;
     private final CompetencyProperties competencyProperties;
 
     public CompetencyOverviewResponse getOverview(UUID userId) {
@@ -89,12 +91,16 @@ public class CompetencyQueryService {
                 .map(this::toEventDto)
                 .toList();
 
+        boolean reconstructionPending = processingLogRepository
+                .existsUnprocessedSubmittedAttemptForUser(userId, version);
+
         return new CompetencyOverviewResponse(
                 competencyProperties.getAlgorithmVersion(),
                 allSkills.size(),
                 measuredCount,
                 improvingCount,
                 decliningCount,
+                reconstructionPending,
                 skillDtos,
                 recentEvents
         );

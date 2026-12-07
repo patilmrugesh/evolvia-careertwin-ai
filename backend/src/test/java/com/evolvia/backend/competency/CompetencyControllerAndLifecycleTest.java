@@ -315,15 +315,25 @@ class CompetencyControllerAndLifecycleTest {
                         .content(objectMapper.writeValueAsString(Map.of("attemptId", attemptId, "answers", answers))))
                 .andExpect(status().isOk());
 
-        // Clear competency tables to simulate pre-V1.3 historical data, then run backfill twice
+        // Clear competency tables to simulate pre-V1.3 historical data, then verify reconstructionPending flag
         eventRepository.deleteAll();
         competencyProfileRepository.deleteAll();
         processingLogRepository.deleteAll();
+
+        mockMvc.perform(get("/api/v1/competencies/overview")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reconstructionPending").value(true));
 
         int firstRun = competencyBackfillService.backfillMissingUsers();
         int secondRun = competencyBackfillService.backfillMissingUsers();
         assertThat(firstRun).isEqualTo(1);
         assertThat(secondRun).isEqualTo(0);
+
+        mockMvc.perform(get("/api/v1/competencies/overview")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reconstructionPending").value(false));
 
         // Rebuild produces identical deterministic counts
         competencyEvidenceService.rebuildForUser(userAId);
@@ -367,6 +377,15 @@ class CompetencyControllerAndLifecycleTest {
             assertThat(futures.get(1).get()).isEqualTo(200);
         }
 
+        mockMvc.perform(get("/api/v1/competencies/skills/" + skillId)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.contributingAttempts").value(2))
+                .andExpect(jsonPath("$.profile.distinctQuestionGroups").value(6))
+                .andExpect(jsonPath("$.profile.evidenceStatus").value("MEASURED"));
+
+        // Deterministic rebuild after concurrent submissions preserves identical values
+        competencyEvidenceService.rebuildForUser(userAId);
         mockMvc.perform(get("/api/v1/competencies/skills/" + skillId)
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())

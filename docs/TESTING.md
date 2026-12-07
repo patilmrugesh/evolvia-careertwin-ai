@@ -48,7 +48,7 @@
 - UAT: **19/19** local manual UAT checks and **11/11** production manual UAT checks approved by project owner.
 
 ## V1.3 Local Verification Summary (`release/v1.3.0`)
-- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **90/90** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V14` and `V12 -> V14` upgrade).
+- Backend: `./mvnw verify -Dspring.profiles.active=test` -> **90/90** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V15` and `V12 -> V15` upgrade).
 - Frontend: `npm test` -> **20/20** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.
 - Automated Release Acceptance Suite (`./scripts/run-acceptance.sh`):
   - Single-command isolated verification booting disposable PostgreSQL 16 + 512 MiB `evolvia-backend` + `vite preview` and executing [release-acceptance.spec.ts](file:///Volumes/study/Projects/evolvia/frontend/e2e/release-acceptance.spec.ts) (**5/5** tests passed: auth/onboarding/refresh/logout, Mastery & Skill Explorer unified scope configuration, assessment submission + Mastery update + Career Match + Skill Gaps + Roadmap regeneration, cross-user authorization isolation, and `360px`/`768px`/`1280px` responsive layouts).
@@ -56,11 +56,11 @@
   - **Manual UAT Policy (V1.3+)**: Repetitive functional regression checks are automated; project-owner manual UAT is scoped to **2–5 minutes** covering visual appearance, usability, newly introduced functionality, and subjective product experience.
 - V1.2 Rollback Compatibility: `evolvia-backend:v1.2-local` booted with Flyway enabled against `V14`-migrated PostgreSQL 16 (`/actuator/info` = `1.2.0`), completed register, login, profile, `ROLE` assessment (`10` MCQs), submit, recommendations, and roadmap flows; subsequent V1.3 boot reconstructed missing competency events (`events=10`) via startup backfill.
 - 512 MiB Docker Synthetic Workload Benchmark (`evolvia-backend:v1.3-local`, `-m 512m --memory-swap 512m`, `OOMKilled=false`, `RestartCount=0`):
-  - Memory: **312.3 MiB / 512 MiB (60.99%)** idle -> **358.9 MiB / 512 MiB (70.10%)** post-workload; non-blocking restart to `/actuator/health` = **3.37 s**.
+  - Memory: **308.7 MiB / 512 MiB (60.29%)** idle -> **358.8 MiB / 512 MiB (70.07%)** post-workload; non-blocking restart to `/actuator/health` = **3.32 s**.
   - Latencies (`0` / `10` / `100` / `500` completed assessments):
-    - `0` assessments: overview p50/p95 **9.7 / 26.3 ms**, skill detail p50/p95 **6.2 / 12.1 ms**.
-    - `10` assessments: submit **109.2 ms**, overview p50/p95 **9.1 / 13.8 ms**, skill detail p50/p95 **6.5 / 9.2 ms**.
-    - `100` assessments: submit **80.7 ms**, overview p50/p95 **7.6 / 11.1 ms**, skill detail p50/p95 **5.7 / 6.9 ms**.
-    - `500` assessments: submit **197.0 ms**, overview p50/p95 **5.8 / 8.6 ms**, skill detail p50/p95 **4.5 / 13.4 ms**.
-    - 4 concurrent submissions: **43.5, 57.6, 48.5, 55.4 ms** (0 errors).
+    - `0` assessments: overview p50/p95 **9.4 / 27.4 ms**, skill detail p50/p95 **6.1 / 11.1 ms**.
+    - `10` assessments: submit **87.3 ms**, overview p50/p95 **7.4 / 10.9 ms**, skill detail p50/p95 **5.5 / 6.9 ms**.
+    - `100` assessments: submit **51.8 ms**, overview p50/p95 **6.1 / 8.1 ms**, skill detail p50/p95 **4.4 / 5.3 ms**.
+    - `500` assessments: submit **102.7 ms**, overview p50/p95 **5.2 / 8.0 ms**, skill detail p50/p95 **3.7 / 4.1 ms**.
+    - 4 concurrent submissions: **40.4, 57.5, 36.9, 49.4 ms** (0 errors).
 - Playwright E2E (`http://localhost:5173` -> `localhost:8080` `1.3.0`, local PG16 `V14` with existing student data preserved): verified `/competencies`, `V1.3` footer, longitudinal updates, Career Match, Roadmap, `360px`/`390px`/`768px`/`1280px` responsiveness, and `0` page/`5xx` errors.

@@ -44,4 +44,12 @@ public interface StudentCompetencyProfileRepository extends JpaRepository<Studen
     @Modifying
     @Query("DELETE FROM StudentCompetencyProfile p WHERE p.user.id = :userId AND p.algorithmVersion = :algorithmVersion")
     void deleteByUserIdAndAlgorithmVersion(@Param("userId") UUID userId, @Param("algorithmVersion") String algorithmVersion);
+
+    @Modifying
+    @Query("UPDATE StudentCompetencyProfile p SET p.isActive = false WHERE p.user.id = :userId AND p.algorithmVersion <> :algorithmVersion AND p.isActive = true")
+    void deactivateOtherVersionsForUser(@Param("userId") UUID userId, @Param("algorithmVersion") String algorithmVersion);
+
+    @Modifying
+    @Query("UPDATE StudentCompetencyProfile p SET p.isActive = true WHERE p.user.id = :userId AND p.algorithmVersion = :algorithmVersion AND p.isActive = false")
+    void activateVersionForUser(@Param("userId") UUID userId, @Param("algorithmVersion") String algorithmVersion);
 }

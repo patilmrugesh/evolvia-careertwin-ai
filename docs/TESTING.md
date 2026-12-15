@@ -47,6 +47,15 @@
 - Production smoke tests (`https://evolvia-careertwin-ai.pages.dev` + `https://evolvia-backend-wejf.onrender.com`): Auth/CSRF/refresh rotation/logout, all 5 scopes, `0`-question subtopic guard (`409`), answer-key non-leakage, duplicate-submit `409`, topic isolation, `SKILL` `MEASURED` promotion, roadmap `outdatedEvidence` + regeneration, and Playwright responsive checks (`360px`/`390px`/`768px`/`1280px`, `0` page/`5xx` errors) all passed.
 - UAT: **19/19** local manual UAT checks and **11/11** production manual UAT checks approved by project owner.
 
+## V1.4 Local Verification Summary (`release/v1.4.0`)
+- Backend: `./mvnw verify -Dspring.profiles.active=test -B` -> **92/92** tests passed (including `WeaknessDetectionAndReassessmentTest`, `MasteryEstimationEngineTest` $O(N \log N)$ oracle equivalence, and PostgreSQL 16 Testcontainers `V0_1`–`V17` + `V12 -> V17` upgrade + `400`-question validation).
+- Frontend: `npm test` -> **20/20** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.
+- Automated Release Acceptance (`./scripts/run-acceptance.sh`): **5/5** passed (`11.7s`) against isolated PG16 + 512 MiB `evolvia-backend:acceptance` (`1.4.0`) + `vite preview`.
+- 512 MiB Docker Benchmark (`-m 512m --memory-swap 512m`, `OOMKilled=false`, `RestartCount=0`):
+  - Memory: **314.2 MiB** idle (`61.36%`), **355.6 MiB** post-workload (`69.46%`), **362.21 MiB** cgroup peak (`70.74%`).
+  - Backfill: **`614/614`** submitted attempts completed in **`5.99 s`** from restart (`3.34 s` to `/actuator/health`).
+  - Latencies (`10` / `100` / `500` assessments): `submit` `78.9 / 39.9 / 112.5 ms`; `diagnostics` p50/p95 `9.1–12.6 / 12.9–15.6 ms` (warmed); `4` concurrent submits `32.4–54.6 ms`.
+
 ## V1.3 Local Verification Summary (`release/v1.3.0`)
 - Backend: `./mvnw verify -Dspring.profiles.active=test` -> **90/90** tests passed (including `MasteryEstimationEngineTest`, `CompetencyControllerAndLifecycleTest`, and Testcontainers PostgreSQL 16 `TaxonomyMigrationAndIntegrityTest` covering `V0_1`–`V15` and `V12 -> V15` upgrade).
 - Frontend: `npm test` -> **20/20** tests passed; `oxlint` -> **0 warnings, 0 errors**; `npm audit --omit=dev --audit-level=critical` -> **0 vulnerabilities**; `tsc -b && vite build` clean.

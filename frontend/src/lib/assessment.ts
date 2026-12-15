@@ -8,7 +8,8 @@ export function parseScopeTypeParam(value: string | null): AssessmentScopeType |
     upper === 'ROLE' ||
     upper === 'SKILL' ||
     upper === 'TOPIC' ||
-    upper === 'SUBTOPIC'
+    upper === 'SUBTOPIC' ||
+    upper === 'TARGETED_REASSESSMENT'
   ) {
     return upper
   }
@@ -25,6 +26,8 @@ export function formatScopeTypeLabel(scopeType?: AssessmentScopeType | null): st
       return 'Topic Focus'
     case 'SUBTOPIC':
       return 'Subtopic Focus'
+    case 'TARGETED_REASSESSMENT':
+      return 'Targeted Reassessment'
     case 'COMPREHENSIVE':
     default:
       return 'Comprehensive'

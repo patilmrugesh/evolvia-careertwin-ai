@@ -25,6 +25,7 @@ public record AssessmentResultResponse(
         List<SkillScoreDto> skillScores,
         List<TopicScoreDto> topicScores,
         List<SubtopicScoreDto> subtopicScores,
-        List<QuestionReviewDto> questionReviews
+        List<QuestionReviewDto> questionReviews,
+        TargetedOutcomeDto targetedOutcome
 ) {
 }

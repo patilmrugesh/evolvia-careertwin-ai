@@ -1,10 +1,11 @@
-# Current milestone: V1.3.0 – Individual Mastery Tracking, Unified Assessment Experience & Automated Acceptance (Officially Released)
-Status: **Released (`v1.3.0`)** — deployed on Render (`1.3.0`) + Cloudflare Pages + Neon PostgreSQL 16 (`V15`).
+# Current milestone: V1.4.0 – Targeted Reassessment & Weakness Detection (Local Candidate Ready)
+Status: **Implemented & Verified Locally on `release/v1.4.0`** — awaiting project-owner review & question-bank draft review before production release.
 
-- [x] Additive Flyway migrations `V13__longitudinal_competency_schema.sql`, `V14__competency_versioning_and_backfill_hardening.sql`, and `V15__competency_atomic_activation.sql` verified on PostgreSQL 16 (`V0_1`–`V15` fresh, `V12 -> V15` upgrade, and V1.2 rollback compatibility).
-- [x] `com.evolvia.backend.competency` module (`MasteryEstimationEngine`, `CompetencyEvidenceService`, `CompetencyBackfillService`, `CompetencyQueryService`, `CompetencyController` `/api/v1/competencies/**`) — **90/90** backend tests passing.
-- [x] Frontend Competency Dashboard (`/competencies`, `Mastery` nav link, `V1.3` footer, unified assessment scope configuration) — **20/20** frontend tests, `0` lint warnings/errors, `0` critical runtime audit vulnerabilities, clean Vite build.
-- [x] Automated Release Acceptance Suite (`./scripts/run-acceptance.sh` **5/5** passing, live production smoke **3/3** passing, CI [`47867057780`](https://github.com/patilmrugesh/evolvia-careertwin-ai/actions/runs/47867057780) green), 512 MiB Docker workload benchmark (**308.7 MiB** idle, **358.8 MiB** post-workload, **393.69 MiB** peak, `OOMKilled=false`, `RestartCount=0`).
+- [x] $O(N \log N)$ single-pass historical reconstruction (`MasteryEstimationEngine.computeAllWithCheckpoints`, `614/614` backfill in `5.99 s` / `362.21 MiB` peak; single-user `500`-assessment/`5,000`-answer reconstruction in `5.07 s` including restart / `373.9 MiB` under `512 MiB`).
+- [x] Additive Flyway migrations `V16`–`V17` (`reassessment_plans`, `reassessment_plan_targets`, `TARGETED_REASSESSMENT` `VARCHAR(32)` scope, `160` `PUBLISHED` + `240` `DRAFT` = `400` total questions) verified on PostgreSQL 16.
+- [x] `com.evolvia.backend.diagnostic` (`WEAKNESS_V1`, `REASSESSMENT_V1`, `TargetedOutcomeDto` before/after outcomes, `ConceptPrerequisite` DAG integration in `RoadmapService`, `app.reassessment.enabled` gate) — **93/93** backend tests passing.
+- [x] 240-draft question bank audit (`0` structural failures, `docs/question-review/v14-draft-review.html`) + V1.3 rollback & V1.4 recovery verification.
+- [x] Frontend `V1.4` integration (`Priority Weaknesses & Next Actions`, `Targeted` tab, `Targeted Reassessment Outcome` before/after card, `Verify via Targeted Reassessment` roadmap CTA, `SkillDetailPage` longitudinal badge) — **22/22** frontend tests, `0` lint/audit issues, `./scripts/run-acceptance.sh` **6/6** passing (`12.9 s`).
 
 ## Completed milestones
 - `v0.1.0`–`v1.3.0`: Foundation, JWT auth & profile, 160-MCQ granular assessments, career intelligence & skill gaps, personalized learning roadmaps, integrated dashboard, HttpOnly refresh rotation, layered rate limiting, INR 0 cloud deployment, Skill → Topic → Subtopic taxonomy + prerequisite DAG, and Longitudinal Mastery Tracking + Automated Release Acceptance.

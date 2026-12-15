@@ -1,0 +1,14 @@
+{
+  "total_questions": 400,
+  "published_count": 160,
+  "draft_count": 240,
+  "structural_failures": 0,
+  "duplicate_prompts": 0,
+  "missing_explanation": 0,
+  "invalid_option_count": 0,
+  "invalid_correct_option": 0,
+  "subtopic_published_zero": 6,
+  "subtopic_published_one": 72,
+  "subtopic_published_two_plus": 42,
+  "subtopic_total_with_drafts_three_plus": 120
+}

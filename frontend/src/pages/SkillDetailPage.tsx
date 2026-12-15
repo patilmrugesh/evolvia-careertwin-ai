@@ -14,8 +14,14 @@ import {
   ShieldCheck,
   Target,
 } from 'lucide-react'
-import { fetchSkillTaxonomy } from '@/services/api'
-import { ApiError, type PrerequisiteNode, type SkillTaxonomy, type TopicSummary } from '@/types/api'
+import { fetchSkillCompetency, fetchSkillTaxonomy } from '@/services/api'
+import {
+  ApiError,
+  type CompetencyDetailResponse,
+  type PrerequisiteNode,
+  type SkillTaxonomy,
+  type TopicSummary,
+} from '@/types/api'
 import { formatTaxonomyLoadError } from '@/lib/taxonomy'
 import { formatEvidenceStatusLabel } from '@/lib/assessment'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -32,6 +38,7 @@ import { Button } from '@/components/ui/Button'
 export function SkillDetailPage() {
   const { skillId } = useParams<{ skillId: string }>()
   const [taxonomy, setTaxonomy] = useState<SkillTaxonomy | null>(null)
+  const [competency, setCompetency] = useState<CompetencyDetailResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [retryTick, setRetryTick] = useState(0)
@@ -55,6 +62,13 @@ export function SkillDetailPage() {
         if (data.topics.length > 0) {
           setExpandedTopicIds({ [data.topics[0].id]: true })
         }
+        fetchSkillCompetency(skillId)
+          .then((comp) => {
+            if (active) setCompetency(comp)
+          })
+          .catch(() => {
+            // Optional longitudinal context; keep Skill Explorer resilient
+          })
       })
       .catch((err: Error) => {
         if (!active) return
@@ -159,6 +173,15 @@ export function SkillDetailPage() {
                 </Badge>
               ) : (
                 <Badge variant="secondary">Skill Score: Not yet measured (UNKNOWN)</Badge>
+              )}
+              {competency?.profile && (
+                <Badge variant="outline" className="text-xs">
+                  Longitudinal:{' '}
+                  {competency.profile.proficiencyScore != null
+                    ? `${Math.round(competency.profile.proficiencyScore)}%`
+                    : 'UNKNOWN'}{' '}
+                  · {competency.profile.proficiencyBand}
+                </Badge>
               )}
               <Link to={`/assessments?scopeType=SKILL&scopeId=${taxonomy.id}`}>
                 <Button size="sm">

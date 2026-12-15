@@ -154,6 +154,85 @@ export function AssessmentResultsPage() {
         </Card>
       </div>
 
+      {/* V1.4 Targeted Reassessment Before/After Outcome */}
+      {result.targetedOutcome && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">Targeted Reassessment Outcome</CardTitle>
+                <CardDescription>{result.targetedOutcome.outcomeSummary}</CardDescription>
+              </div>
+              <Badge variant="outline">
+                {result.targetedOutcome.overallNextAction.replace(/_/g, ' ')}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {result.targetedOutcome.targets.map((t) => (
+                <div
+                  key={`${t.granularity}-${t.conceptId}`}
+                  className="rounded-lg border border-border bg-card p-3 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-foreground">{t.conceptName}</span>
+                    {t.comparableImprovement ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                        Improved
+                      </Badge>
+                    ) : t.stalledProgress ? (
+                      <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                        Stalled Progress
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">{t.afterEvidenceStatus ?? 'UPDATED'}</Badge>
+                    )}
+                  </div>
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-3">
+                    <span>
+                      Before:{' '}
+                      {t.beforeProficiency != null ? `${t.beforeProficiency.toFixed(1)}%` : 'UNKNOWN'}
+                    </span>
+                    <span>
+                      After:{' '}
+                      {t.afterProficiency != null ? `${t.afterProficiency.toFixed(1)}%` : 'UNKNOWN'}
+                    </span>
+                    {t.proficiencyDelta != null && (
+                      <span
+                        className={cn(
+                          'font-medium',
+                          t.proficiencyDelta > 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : t.proficiencyDelta < 0
+                            ? 'text-destructive'
+                            : 'text-muted-foreground'
+                        )}
+                      >
+                        Delta: {t.proficiencyDelta > 0 ? '+' : ''}
+                        {t.proficiencyDelta.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Link to="/competencies">
+                <Button size="sm">
+                  View Updated Mastery
+                </Button>
+              </Link>
+              <Link to="/roadmap">
+                <Button size="sm" variant="outline">
+                  Continue Learning Roadmap
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Skill-Wise Performance Chart (Recharts) */}
       <Card>
         <CardHeader>

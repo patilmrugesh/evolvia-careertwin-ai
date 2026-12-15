@@ -12,12 +12,15 @@ import {
   Target,
 } from 'lucide-react'
 import {
+  createReassessmentPlan,
   fetchAssessmentCoverage,
   fetchAssessmentHistory,
   fetchCareers,
+  fetchReassessmentRecommendations,
   fetchSkills,
   fetchSkillTaxonomy,
   startAssessment,
+  startReassessmentPlan,
 } from '@/services/api'
 import {
   ApiError,
@@ -25,6 +28,7 @@ import {
   type AssessmentHistoryItem,
   type AssessmentScopeType,
   type CareerRole,
+  type ReassessmentPlan,
   type SkillSummary,
   type TopicSummary,
 } from '@/types/api'
@@ -59,6 +63,7 @@ export function AssessmentsPage() {
     data: AssessmentCoverage
   } | null>(null)
   const [history, setHistory] = useState<AssessmentHistoryItem[]>([])
+  const [targetedPlans, setTargetedPlans] = useState<ReassessmentPlan[]>([])
   const [loading, setLoading] = useState(true)
   const [startingId, setStartingId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -66,12 +71,18 @@ export function AssessmentsPage() {
   useEffect(() => {
     let cancelled = false
 
-    Promise.all([fetchCareers(), fetchAssessmentHistory(), fetchSkills()])
-      .then(([loadedCareers, loadedHistory, loadedSkills]) => {
+    Promise.all([
+      fetchCareers(),
+      fetchAssessmentHistory(),
+      fetchSkills(),
+      fetchReassessmentRecommendations().catch(() => null),
+    ])
+      .then(([loadedCareers, loadedHistory, loadedSkills, loadedRecs]) => {
         if (cancelled) return
         setCareers(loadedCareers)
         setHistory(loadedHistory)
         setSkills(loadedSkills)
+        setTargetedPlans(loadedRecs?.recommendations ?? [])
         setSelectedSkillId((prev) => prev || loadedSkills[0]?.id || '')
         setLoading(false)
       })
@@ -273,6 +284,31 @@ export function AssessmentsPage() {
     }
   }
 
+  async function handleStartTargeted(rec: ReassessmentPlan, idx: number) {
+    setErrorMessage(null)
+    setStartingId(`TARGETED:${idx}`)
+    try {
+      const created = await createReassessmentPlan({
+        roleId: rec.roleId,
+        questionCount: rec.requestedQuestionCount,
+        targets: rec.targets.map((t) => ({ granularity: t.granularity, conceptId: t.conceptId })),
+      })
+      if (!created.planId) {
+        throw new Error('Could not create reassessment plan.')
+      }
+      const attempt = await startReassessmentPlan(created.planId)
+      navigate(`/assessments/${attempt.attemptId}`, { state: { attempt } })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'PROFILE_REQUIRED') {
+        navigate('/onboarding', { replace: true })
+        return
+      }
+      setErrorMessage(err instanceof Error ? err.message : 'Could not start targeted reassessment.')
+    } finally {
+      setStartingId(null)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-muted-foreground gap-2 text-sm">
@@ -340,6 +376,7 @@ export function AssessmentsPage() {
                 { id: 'SKILL', label: 'By Skill' },
                 { id: 'TOPIC', label: 'By Topic' },
                 { id: 'SUBTOPIC', label: 'By Subtopic' },
+                { id: 'TARGETED_REASSESSMENT', label: 'Targeted' },
                 { id: 'COMPREHENSIVE', label: 'Comprehensive' },
               ] as const
             ).map((tab) => (
@@ -357,6 +394,70 @@ export function AssessmentsPage() {
             ))}
           </div>
         </div>
+
+        {activeTab === 'TARGETED_REASSESSMENT' && (
+          <div className="space-y-4">
+            {targetedPlans.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="p-6 text-sm text-muted-foreground text-center">
+                  No targeted reassessment plans are available yet. Complete a Career Track or Skill
+                  assessment first to generate individualized weakness and diagnostic plans.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {targetedPlans.map((rec, idx) => (
+                  <Card key={`${rec.roleName ?? 'plan'}-${idx}`} className="border-primary/25 flex flex-col justify-between">
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Target className="h-4 w-4 text-primary" />
+                          {rec.roleName ?? 'Targeted Reassessment'}
+                        </CardTitle>
+                        <Badge variant={rec.freshnessStatus === 'READY' ? 'default' : 'secondary'}>
+                          {rec.freshnessStatus.replaceAll('_', ' ')}
+                        </Badge>
+                      </div>
+                      <CardDescription>
+                        {rec.totalAllocatedQuestions} fresh non-saturated MCQ(s) allocated across{' '}
+                        {rec.targets.length} prioritized target concept(s).
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="space-y-1.5 text-xs">
+                        {rec.targets.map((t) => (
+                          <div
+                            key={`${t.granularity}-${t.conceptId}`}
+                            className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
+                          >
+                            <span className="font-medium text-foreground">
+                              #{t.targetOrder} {t.conceptName} ({t.granularity})
+                            </span>
+                            <span className="text-muted-foreground">
+                              {t.allocatedQuestionCount} Qs · {t.reasonCode.replaceAll('_', ' ')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <Button
+                        className="w-full"
+                        disabled={!rec.canStart || startingId !== null}
+                        onClick={() => void handleStartTargeted(rec, idx)}
+                      >
+                        {startingId === `TARGETED:${idx}` ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
+                        Start Targeted Reassessment
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {(activeTab === 'SKILL' ||
           activeTab === 'TOPIC' ||

@@ -12,6 +12,7 @@ import com.evolvia.backend.assessment.dto.StartAssessmentRequest;
 import com.evolvia.backend.assessment.dto.SubmitAnswerItemDto;
 import com.evolvia.backend.assessment.dto.SubmitAssessmentRequest;
 import com.evolvia.backend.assessment.dto.SubtopicScoreDto;
+import com.evolvia.backend.assessment.dto.TargetedOutcomeDto;
 import com.evolvia.backend.assessment.dto.TopicScoreDto;
 import com.evolvia.backend.assessment.entity.AssessmentAnswer;
 import com.evolvia.backend.assessment.entity.AssessmentAnswerId;
@@ -22,6 +23,13 @@ import com.evolvia.backend.assessment.entity.Difficulty;
 import com.evolvia.backend.assessment.entity.Question;
 import com.evolvia.backend.assessment.entity.QuestionOption;
 import com.evolvia.backend.assessment.entity.QuestionReviewStatus;
+import com.evolvia.backend.competency.config.CompetencyProperties;
+import com.evolvia.backend.competency.entity.StudentCompetencyProfile;
+import com.evolvia.backend.competency.repository.StudentCompetencyProfileRepository;
+import com.evolvia.backend.diagnostic.entity.ReassessmentPlan;
+import com.evolvia.backend.diagnostic.entity.ReassessmentPlanTarget;
+import com.evolvia.backend.diagnostic.repository.ReassessmentPlanRepository;
+import com.evolvia.backend.diagnostic.repository.ReassessmentPlanTargetRepository;
 import com.evolvia.backend.assessment.entity.StudentSkillScore;
 import com.evolvia.backend.assessment.entity.StudentSubtopicScore;
 import com.evolvia.backend.assessment.entity.StudentTopicScore;
@@ -90,6 +98,10 @@ public class AssessmentService {
     private final GranularScoringService granularScoringService;
     private final AssessmentEvidenceProperties evidenceProperties;
     private final CompetencyEvidenceService competencyEvidenceService;
+    private final CompetencyProperties competencyProperties;
+    private final StudentCompetencyProfileRepository competencyProfileRepository;
+    private final ReassessmentPlanRepository reassessmentPlanRepository;
+    private final ReassessmentPlanTargetRepository reassessmentPlanTargetRepository;
 
     private record ResolvedScope(
             AssessmentScopeType scopeType,
@@ -106,6 +118,7 @@ public class AssessmentService {
                 case SKILL -> skill.getId();
                 case TOPIC -> topic.getId();
                 case SUBTOPIC -> subtopic.getId();
+                case TARGETED_REASSESSMENT -> null;
             };
         }
     }
@@ -140,11 +153,11 @@ public class AssessmentService {
                         : skillTopicRepository.findBySkillIdInAndActiveTrueOrderBySkillIdAscDisplayOrderAsc(skillIds).size();
             }
             case SKILL -> skillTopicRepository.findBySkillIdAndActiveTrueOrderByDisplayOrderAsc(resolved.skill().getId()).size();
-            case TOPIC, SUBTOPIC -> 1;
+            case TOPIC, SUBTOPIC, TARGETED_REASSESSMENT -> 1;
         };
 
         int minRecommended = switch (effectiveType) {
-            case COMPREHENSIVE, ROLE, SKILL -> evidenceProperties.getSkillMinQuestions();
+            case COMPREHENSIVE, ROLE, SKILL, TARGETED_REASSESSMENT -> evidenceProperties.getSkillMinQuestions();
             case TOPIC -> evidenceProperties.getTopicMinQuestions();
             case SUBTOPIC -> evidenceProperties.getSubtopicMinQuestions();
         };
@@ -162,6 +175,36 @@ public class AssessmentService {
                 minRecommended,
                 !candidates.isEmpty()
         );
+    }
+
+    @Transactional
+    public AssessmentAttemptResponse startTargetedAttempt(
+            User user,
+            ReassessmentPlan plan,
+            List<Question> questions,
+            int availableCount,
+            String coverageNotice) {
+        AssessmentAttempt attempt = attemptRepository.save(
+                AssessmentAttempt.builder()
+                        .user(user)
+                        .scopeType(AssessmentScopeType.TARGETED_REASSESSMENT)
+                        .reassessmentPlan(plan)
+                        .requestedQuestionCount(plan.getRequestedQuestionCount())
+                        .status(AttemptStatus.STARTED)
+                        .build()
+        );
+
+        List<AssessmentAnswer> initialAnswers = questions.stream()
+                .map(q -> AssessmentAnswer.builder()
+                        .id(new AssessmentAnswerId(attempt.getId(), q.getId()))
+                        .attempt(attempt)
+                        .question(q)
+                        .questionVersion(q.getVersion())
+                        .build())
+                .toList();
+        answerRepository.saveAll(initialAnswers);
+
+        return toAttemptResponse(attempt, questions, availableCount, coverageNotice);
     }
 
     @Transactional
@@ -269,6 +312,11 @@ public class AssessmentService {
         attemptRepository.save(attempt);
 
         competencyEvidenceService.processSubmittedAttempt(attempt);
+
+        if (attempt.getScopeType() == AssessmentScopeType.TARGETED_REASSESSMENT
+                && attempt.getReassessmentPlan() != null) {
+            recordTargetedPlanOutcome(userId, attempt.getReassessmentPlan().getId(), attempt.getSubmittedAt());
+        }
 
         return buildResultResponse(attempt, assignedAnswers, savedSkills, savedTopics, savedSubtopics);
     }
@@ -410,13 +458,15 @@ public class AssessmentService {
                         .orElseThrow(() -> new ResourceNotFoundException("SUBTOPIC_NOT_FOUND", "Subtopic not found"));
                 yield new ResolvedScope(AssessmentScopeType.SUBTOPIC, null, null, null, subtopic, subtopic.getName());
             }
+            case TARGETED_REASSESSMENT -> throw new IllegalArgumentException(
+                    "Start TARGETED_REASSESSMENT via POST /api/v1/reassessments/plans/{planId}/start");
             case COMPREHENSIVE -> throw new IllegalStateException("Unreachable");
         };
     }
 
     private List<Question> loadPublishedCandidates(ResolvedScope scope) {
         return switch (scope.scopeType()) {
-            case COMPREHENSIVE -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
+            case COMPREHENSIVE, TARGETED_REASSESSMENT -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
                     QuestionReviewStatus.PUBLISHED);
             case ROLE -> {
                 List<UUID> skillIds = roleSkillRepository.findByIdRoleIdOrderByWeightDescSkillIdAsc(scope.role().getId())
@@ -514,7 +564,9 @@ public class AssessmentService {
                         q.getSkill().getName(),
                         q.getDifficulty(),
                         q.getPrompt(),
-                        List.copyOf(q.getOptions())
+                        q.getOptions().stream()
+                                .map(o -> new QuestionOption(o.id(), o.text()))
+                                .toList()
                 ))
                 .toList();
 
@@ -601,6 +653,7 @@ public class AssessmentService {
                 .toList();
 
         String scopeLabel = resolveAttemptLabel(attempt);
+        TargetedOutcomeDto targetedOutcome = buildTargetedOutcome(attempt);
         return new AssessmentResultResponse(
                 attempt.getId(),
                 attempt.getRole() != null ? attempt.getRole().getId() : null,
@@ -618,8 +671,101 @@ public class AssessmentService {
                 skillDtos,
                 topicDtos,
                 subtopicDtos,
-                reviews
+                reviews,
+                targetedOutcome
         );
+    }
+
+    private TargetedOutcomeDto buildTargetedOutcome(AssessmentAttempt attempt) {
+        if (attempt.getScopeType() != AssessmentScopeType.TARGETED_REASSESSMENT
+                || attempt.getReassessmentPlan() == null) {
+            return null;
+        }
+        UUID planId = attempt.getReassessmentPlan().getId();
+        List<ReassessmentPlanTarget> targets = reassessmentPlanTargetRepository.findByPlanIdOrderByTargetOrderAsc(planId);
+        if (targets.isEmpty()) {
+            return null;
+        }
+        List<TargetedOutcomeDto.TargetedConceptOutcomeDto> targetDtos = new java.util.ArrayList<>(targets.size());
+        int improvedCount = 0;
+        int stalledCount = 0;
+        int insufficientCount = 0;
+
+        for (ReassessmentPlanTarget t : targets) {
+            BigDecimal before = t.getBeforeProficiency();
+            BigDecimal after = t.getAfterProficiency();
+            com.evolvia.backend.assessment.dto.EvidenceStatus beforeStatus = t.getBeforeEvidenceStatus();
+            com.evolvia.backend.assessment.dto.EvidenceStatus afterStatus = t.getAfterEvidenceStatus();
+            BigDecimal delta = (before != null && after != null)
+                    ? after.subtract(before).setScale(2, RoundingMode.HALF_UP)
+                    : null;
+
+            boolean comparableImprovement = (afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && beforeStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && delta != null
+                    && delta.compareTo(BigDecimal.valueOf(5.00)) >= 0)
+                    || (beforeStatus != com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && after != null
+                    && after.compareTo(BigDecimal.valueOf(70.00)) >= 0);
+
+            boolean stalledProgress = afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && beforeStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && after != null
+                    && after.compareTo(BigDecimal.valueOf(70.00)) < 0
+                    && (delta == null || delta.compareTo(BigDecimal.valueOf(5.00)) < 0);
+
+            String nextAction;
+            if (afterStatus != com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED) {
+                nextAction = "RECOMMEND_DIAGNOSTIC_ASSESSMENT";
+                insufficientCount++;
+            } else if (stalledProgress) {
+                nextAction = "RECOMMEND_ADDITIONAL_LEARNING";
+                stalledCount++;
+            } else if (after != null && after.compareTo(BigDecimal.valueOf(70.00)) < 0) {
+                nextAction = "RECOMMEND_LEARNING_AND_PRACTICE";
+                if (comparableImprovement) {
+                    improvedCount++;
+                }
+            } else {
+                nextAction = "RECOMMEND_NEXT_CONCEPT";
+                if (comparableImprovement) {
+                    improvedCount++;
+                }
+            }
+
+            targetDtos.add(new TargetedOutcomeDto.TargetedConceptOutcomeDto(
+                    t.getGranularity(),
+                    t.conceptId(),
+                    t.conceptName(),
+                    before,
+                    beforeStatus,
+                    after,
+                    afterStatus,
+                    delta,
+                    comparableImprovement,
+                    stalledProgress,
+                    nextAction
+            ));
+        }
+
+        String overallNextAction;
+        String summary;
+        if (stalledCount > 0) {
+            overallNextAction = "RECOMMEND_ADDITIONAL_LEARNING";
+            summary = String.format("%d concept(s) showed stalled progress (< 5.00 pts gain and still below 70%%); review learning resources before another reassessment.", stalledCount);
+        } else if (insufficientCount == targetDtos.size()) {
+            overallNextAction = "RECOMMEND_DIAGNOSTIC_ASSESSMENT";
+            summary = "Evidence remains insufficient to confirm proficiency; gather additional independent evidence.";
+        } else if (improvedCount > 0) {
+            overallNextAction = "RECOMMEND_NEXT_CONCEPT";
+            summary = String.format("Comparable improvement recorded on %d concept(s). Continue to the next priority concept or roadmap task.", improvedCount);
+        } else {
+            overallNextAction = "RECOMMEND_NEXT_CONCEPT";
+            summary = "Targeted reassessment completed and longitudinal competency profiles updated.";
+        }
+
+        return new TargetedOutcomeDto(planId, targetDtos, overallNextAction, summary);
     }
 
     private String resolveAttemptLabel(AssessmentAttempt attempt) {
@@ -629,7 +775,30 @@ public class AssessmentService {
             case SKILL -> attempt.getTargetSkill() != null ? attempt.getTargetSkill().getName() : "Skill Assessment";
             case TOPIC -> attempt.getTargetTopic() != null ? attempt.getTargetTopic().getName() : "Topic Assessment";
             case SUBTOPIC -> attempt.getTargetSubtopic() != null ? attempt.getTargetSubtopic().getName() : "Subtopic Assessment";
+            case TARGETED_REASSESSMENT -> "Targeted Reassessment";
         };
+    }
+
+    private void recordTargetedPlanOutcome(UUID userId, UUID planId, Instant completedAt) {
+        ReassessmentPlan plan = reassessmentPlanRepository.findByIdAndUserIdForUpdate(planId, userId).orElse(null);
+        if (plan == null) {
+            return;
+        }
+        String version = competencyProperties.getAlgorithmVersion();
+        Map<String, StudentCompetencyProfile> byKey = new HashMap<>();
+        for (StudentCompetencyProfile p : competencyProfileRepository.findByUserIdAndAlgorithmVersionAndIsActiveTrue(userId, version)) {
+            byKey.put(p.getGranularity().name() + ":" + p.conceptId(), p);
+        }
+        List<ReassessmentPlanTarget> targets = reassessmentPlanTargetRepository.findByPlanIdOrderByTargetOrderAsc(planId);
+        for (ReassessmentPlanTarget t : targets) {
+            StudentCompetencyProfile p = byKey.get(t.getGranularity().name() + ":" + t.conceptId());
+            if (p != null) {
+                t.recordAfterOutcome(p.getProficiencyScore(), p.getEvidenceStatus());
+            }
+        }
+        reassessmentPlanTargetRepository.saveAll(targets);
+        plan.markCompleted(completedAt);
+        reassessmentPlanRepository.save(plan);
     }
 
     private BigDecimal percentage(int correct, int total) {

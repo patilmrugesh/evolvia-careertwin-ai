@@ -478,3 +478,48 @@ export async function fetchCompetencyEvents(
   }
   return request<import('@/types/api').CompetencyEventPageResponse>(`/api/v1/competencies/events?${params.toString()}`, { method: 'GET' }, true)
 }
+
+// ── Diagnostic Weakness Detection & Targeted Reassessment (V1.4) ────────
+
+export async function fetchWeaknesses(
+  roleId?: string | null,
+  page = 0,
+  size = 20
+): Promise<import('@/types/api').WeaknessOverviewResponse> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (roleId) params.set('roleId', roleId)
+  return request<import('@/types/api').WeaknessOverviewResponse>(`/api/v1/diagnostics/weaknesses?${params.toString()}`, { method: 'GET' }, true)
+}
+
+export async function fetchReassessmentRecommendations(
+  roleId?: string | null
+): Promise<import('@/types/api').ReassessmentRecommendationsResponse> {
+  const params = new URLSearchParams()
+  if (roleId) params.set('roleId', roleId)
+  const qs = params.toString()
+  return request<import('@/types/api').ReassessmentRecommendationsResponse>(
+    `/api/v1/reassessments/recommendations${qs ? `?${qs}` : ''}`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function createReassessmentPlan(body: {
+  roleId?: string | null
+  targets: Array<{ granularity: import('@/types/api').ConceptGranularity; conceptId: string }>
+  questionCount?: number
+}): Promise<import('@/types/api').ReassessmentPlan> {
+  return request<import('@/types/api').ReassessmentPlan>(
+    '/api/v1/reassessments/plans',
+    { method: 'POST', body: JSON.stringify(body) },
+    true
+  )
+}
+
+export async function startReassessmentPlan(planId: string): Promise<import('@/types/api').AssessmentAttempt> {
+  return request<import('@/types/api').AssessmentAttempt>(
+    `/api/v1/reassessments/plans/${planId}/start`,
+    { method: 'POST' },
+    true
+  )
+}

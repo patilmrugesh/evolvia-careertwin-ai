@@ -69,5 +69,25 @@ public interface AssessmentAnswerRepository extends JpaRepository<AssessmentAnsw
     List<AssignedObservationRow> findAssignedObservationRowsChronological(
             @Param("userId") UUID userId,
             Pageable pageable);
+
+    @EntityGraph(attributePaths = {"question", "question.skill", "question.topic", "question.subtopic", "attempt"})
+    @Query("""
+            SELECT ans FROM AssessmentAnswer ans
+            JOIN ans.attempt a
+            JOIN ans.question q
+            WHERE a.user.id = :userId
+              AND a.status = com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
+              AND a.submittedAt >= :since
+              AND ans.isCorrect = false
+              AND NOT EXISTS (
+                  SELECT 1 FROM com.evolvia.backend.competency.entity.QuestionInvalidation qi
+                  WHERE qi.questionId = q.id
+              )
+            ORDER BY a.submittedAt DESC, a.id DESC, q.id DESC
+            """)
+    List<AssessmentAnswer> findRecentIncorrectAnswersForUser(
+            @Param("userId") UUID userId,
+            @Param("since") Instant since,
+            Pageable pageable);
 }
 

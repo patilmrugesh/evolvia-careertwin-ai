@@ -47,7 +47,7 @@ public class AssessmentAttempt {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(name = "scope_type", nullable = false, length = 20)
+    @Column(name = "scope_type", nullable = false, length = 32)
     private AssessmentScopeType scopeType = AssessmentScopeType.COMPREHENSIVE;
 
     @ManyToOne(fetch = FetchType.LAZY)

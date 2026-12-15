@@ -12,6 +12,7 @@ import com.evolvia.backend.assessment.dto.StartAssessmentRequest;
 import com.evolvia.backend.assessment.dto.SubmitAnswerItemDto;
 import com.evolvia.backend.assessment.dto.SubmitAssessmentRequest;
 import com.evolvia.backend.assessment.dto.SubtopicScoreDto;
+import com.evolvia.backend.assessment.dto.TargetedOutcomeDto;
 import com.evolvia.backend.assessment.dto.TopicScoreDto;
 import com.evolvia.backend.assessment.entity.AssessmentAnswer;
 import com.evolvia.backend.assessment.entity.AssessmentAnswerId;
@@ -652,6 +653,7 @@ public class AssessmentService {
                 .toList();
 
         String scopeLabel = resolveAttemptLabel(attempt);
+        TargetedOutcomeDto targetedOutcome = buildTargetedOutcome(attempt);
         return new AssessmentResultResponse(
                 attempt.getId(),
                 attempt.getRole() != null ? attempt.getRole().getId() : null,
@@ -669,8 +671,101 @@ public class AssessmentService {
                 skillDtos,
                 topicDtos,
                 subtopicDtos,
-                reviews
+                reviews,
+                targetedOutcome
         );
+    }
+
+    private TargetedOutcomeDto buildTargetedOutcome(AssessmentAttempt attempt) {
+        if (attempt.getScopeType() != AssessmentScopeType.TARGETED_REASSESSMENT
+                || attempt.getReassessmentPlan() == null) {
+            return null;
+        }
+        UUID planId = attempt.getReassessmentPlan().getId();
+        List<ReassessmentPlanTarget> targets = reassessmentPlanTargetRepository.findByPlanIdOrderByTargetOrderAsc(planId);
+        if (targets.isEmpty()) {
+            return null;
+        }
+        List<TargetedOutcomeDto.TargetedConceptOutcomeDto> targetDtos = new java.util.ArrayList<>(targets.size());
+        int improvedCount = 0;
+        int stalledCount = 0;
+        int insufficientCount = 0;
+
+        for (ReassessmentPlanTarget t : targets) {
+            BigDecimal before = t.getBeforeProficiency();
+            BigDecimal after = t.getAfterProficiency();
+            com.evolvia.backend.assessment.dto.EvidenceStatus beforeStatus = t.getBeforeEvidenceStatus();
+            com.evolvia.backend.assessment.dto.EvidenceStatus afterStatus = t.getAfterEvidenceStatus();
+            BigDecimal delta = (before != null && after != null)
+                    ? after.subtract(before).setScale(2, RoundingMode.HALF_UP)
+                    : null;
+
+            boolean comparableImprovement = (afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && beforeStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && delta != null
+                    && delta.compareTo(BigDecimal.valueOf(5.00)) >= 0)
+                    || (beforeStatus != com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && after != null
+                    && after.compareTo(BigDecimal.valueOf(70.00)) >= 0);
+
+            boolean stalledProgress = afterStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && beforeStatus == com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED
+                    && after != null
+                    && after.compareTo(BigDecimal.valueOf(70.00)) < 0
+                    && (delta == null || delta.compareTo(BigDecimal.valueOf(5.00)) < 0);
+
+            String nextAction;
+            if (afterStatus != com.evolvia.backend.assessment.dto.EvidenceStatus.MEASURED) {
+                nextAction = "RECOMMEND_DIAGNOSTIC_ASSESSMENT";
+                insufficientCount++;
+            } else if (stalledProgress) {
+                nextAction = "RECOMMEND_ADDITIONAL_LEARNING";
+                stalledCount++;
+            } else if (after != null && after.compareTo(BigDecimal.valueOf(70.00)) < 0) {
+                nextAction = "RECOMMEND_LEARNING_AND_PRACTICE";
+                if (comparableImprovement) {
+                    improvedCount++;
+                }
+            } else {
+                nextAction = "RECOMMEND_NEXT_CONCEPT";
+                if (comparableImprovement) {
+                    improvedCount++;
+                }
+            }
+
+            targetDtos.add(new TargetedOutcomeDto.TargetedConceptOutcomeDto(
+                    t.getGranularity(),
+                    t.conceptId(),
+                    t.conceptName(),
+                    before,
+                    beforeStatus,
+                    after,
+                    afterStatus,
+                    delta,
+                    comparableImprovement,
+                    stalledProgress,
+                    nextAction
+            ));
+        }
+
+        String overallNextAction;
+        String summary;
+        if (stalledCount > 0) {
+            overallNextAction = "RECOMMEND_ADDITIONAL_LEARNING";
+            summary = String.format("%d concept(s) showed stalled progress (< 5.00 pts gain and still below 70%%); review learning resources before another reassessment.", stalledCount);
+        } else if (insufficientCount == targetDtos.size()) {
+            overallNextAction = "RECOMMEND_DIAGNOSTIC_ASSESSMENT";
+            summary = "Evidence remains insufficient to confirm proficiency; gather additional independent evidence.";
+        } else if (improvedCount > 0) {
+            overallNextAction = "RECOMMEND_NEXT_CONCEPT";
+            summary = String.format("Comparable improvement recorded on %d concept(s). Continue to the next priority concept or roadmap task.", improvedCount);
+        } else {
+            overallNextAction = "RECOMMEND_NEXT_CONCEPT";
+            summary = "Targeted reassessment completed and longitudinal competency profiles updated.";
+        }
+
+        return new TargetedOutcomeDto(planId, targetDtos, overallNextAction, summary);
     }
 
     private String resolveAttemptLabel(AssessmentAttempt attempt) {

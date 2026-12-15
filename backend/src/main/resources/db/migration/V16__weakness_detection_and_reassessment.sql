@@ -62,6 +62,7 @@ CREATE UNIQUE INDEX uq_reassessment_target_plan_subtopic
     WHERE granularity = 'SUBTOPIC';
 
 ALTER TABLE assessment_attempts
+    ALTER COLUMN scope_type TYPE VARCHAR(32),
     ADD COLUMN reassessment_plan_id UUID REFERENCES reassessment_plans(id) ON DELETE RESTRICT;
 
 ALTER TABLE assessment_attempts

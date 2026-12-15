@@ -38,6 +38,8 @@ import com.evolvia.backend.skillgap.dto.SkillGapItemResponse;
 import com.evolvia.backend.skillgap.dto.SkillGapStatus;
 import com.evolvia.backend.skillgap.service.RoleEvaluationResult;
 import com.evolvia.backend.skillgap.service.SkillGapService;
+import com.evolvia.backend.taxonomy.entity.ConceptPrerequisite;
+import com.evolvia.backend.taxonomy.repository.ConceptPrerequisiteRepository;
 import com.evolvia.backend.user.entity.User;
 import com.evolvia.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -68,12 +70,6 @@ public class RoadmapService {
     public static final String TIMELINE_DISCLAIMER =
             "Estimated weekly milestones are pacing guides based on your weekly study hours, not guaranteed mastery timelines.";
 
-    private static final Map<String, Set<String>> SKILL_PREREQUISITES = Map.of(
-            "REST", Set.of("HTML/CSS", "JavaScript"),
-            "Machine Learning", Set.of("Python", "Statistics"),
-            "Data Visualization", Set.of("Python", "Statistics")
-    );
-
     private final RoadmapRepository roadmapRepository;
     private final RoadmapItemRepository roadmapItemRepository;
     private final RoadmapRevisionRepository roadmapRevisionRepository;
@@ -86,6 +82,7 @@ public class RoadmapService {
     private final CompetencyResolutionService competencyResolutionService;
     private final SkillGapService skillGapService;
     private final LearningPromptService learningPromptService;
+    private final ConceptPrerequisiteRepository conceptPrerequisiteRepository;
 
     @Transactional
     public GenerationOutcome generateRoadmapWithOutcome(UUID userId, GenerateRoadmapRequest request) {
@@ -549,13 +546,24 @@ public class RoadmapService {
                 .thenComparing(SkillGapItemResponse::weight, Comparator.reverseOrder())
                 .thenComparing(SkillGapItemResponse::skillId));
 
+        Map<String, Set<String>> skillPrerequisites = new HashMap<>();
+        for (ConceptPrerequisite cp : conceptPrerequisiteRepository.findAllWithConcepts()) {
+            if (cp.getTargetSkill() != null && cp.getPrerequisiteSkill() != null
+                    && cp.getTargetTopic() == null && cp.getTargetSubtopic() == null
+                    && cp.getPrerequisiteTopic() == null && cp.getPrerequisiteSubtopic() == null) {
+                skillPrerequisites
+                        .computeIfAbsent(cp.getTargetSkill().getName(), k -> new HashSet<>())
+                        .add(cp.getPrerequisiteSkill().getName());
+            }
+        }
+
         List<SkillGapItemResponse> ordered = new ArrayList<>(gaps.size());
         Set<String> placed = new HashSet<>();
 
         while (!remaining.isEmpty()) {
             SkillGapItemResponse chosen = null;
             for (SkillGapItemResponse candidate : remaining) {
-                Set<String> prereqs = SKILL_PREREQUISITES.getOrDefault(candidate.skillName(), Set.of());
+                Set<String> prereqs = skillPrerequisites.getOrDefault(candidate.skillName(), Set.of());
                 boolean allGapPrereqsPlaced = true;
                 for (String prereq : prereqs) {
                     if (gapNames.contains(prereq) && !placed.contains(prereq)) {

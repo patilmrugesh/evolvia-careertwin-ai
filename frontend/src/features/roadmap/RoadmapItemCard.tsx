@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ExternalLink, Sparkles, Clock, BookOpen } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ExternalLink, Sparkles, Clock, BookOpen, Target } from 'lucide-react'
 import type { LearningPromptResponse, LearningTaskStatus, RoadmapItem } from '@/types/api'
 import { fetchLearningPrompt } from '@/services/api'
 import { Button } from '@/components/ui/Button'
@@ -157,6 +158,14 @@ export function RoadmapItemCard({
             <Sparkles className="h-3.5 w-3.5" />
             {promptLoading ? 'Loading prompt...' : promptData ? 'Hide AI Prompt' : 'AI Tutor Prompt'}
           </Button>
+          {isCompleted && !isArchived && (
+            <Link to={`/competencies?verifySkillId=${item.skillId}`}>
+              <Button type="button" variant="secondary" size="sm">
+                <Target className="h-3.5 w-3.5" />
+                Verify via Targeted Reassessment
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 

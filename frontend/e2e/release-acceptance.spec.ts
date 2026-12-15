@@ -258,4 +258,53 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
 
     guards.assertClean()
   })
+
+  test('6. End-to-end Targeted Reassessment lifecycle: Weakness -> Plan -> Submit -> Before/After Outcome -> Updated Mastery', async ({
+    page,
+  }) => {
+    const guards = attachErrorGuards(page)
+    await loginExisting(page, studentAEmail)
+
+    // Visit Mastery Dashboard via SPA navigation to confirm priority weaknesses & recommended next action
+    await page.getByRole('link', { name: 'Mastery' }).click()
+    await page.waitForFunction(() => window.location.pathname === '/competencies')
+    await expect(page.getByText('Priority Weaknesses & Recommended Next Actions')).toBeVisible()
+
+    // Navigate to Assessments -> Targeted tab via SPA navigation and start a real targeted reassessment
+    await page.getByRole('link', { name: 'Assessments', exact: true }).click()
+    await page.waitForFunction(() => window.location.pathname === '/assessments')
+    await page.getByRole('tab', { name: 'Targeted' }).click()
+    const startTargetedBtn = page.getByRole('button', { name: /Start Targeted Reassessment/i }).first()
+    await expect(startTargetedBtn).toBeVisible()
+    await startTargetedBtn.click()
+    await page.waitForFunction(() => /\/assessments\/[0-9a-f-]+$/.test(window.location.pathname))
+
+    // Answer all questions in the targeted reassessment and submit
+    while (true) {
+      await page.locator('input[type="radio"]').first().check()
+      const nextBtn = page.getByRole('button', { name: /^Next$/i })
+      if ((await nextBtn.isVisible()) && (await nextBtn.isEnabled())) {
+        await nextBtn.click()
+      } else {
+        break
+      }
+    }
+
+    await page.getByRole('button', { name: /Submit Assessment/i }).click()
+    await page.getByRole('button', { name: /Confirm Submit/i }).click()
+    await page.waitForFunction(() => window.location.pathname.endsWith('/results'))
+
+    // Verify Before/After Targeted Reassessment Outcome card renders
+    await expect(page.getByText('Targeted Reassessment Outcome')).toBeVisible()
+    await expect(page.getByText(/Before:/i).first()).toBeVisible()
+    await expect(page.getByText(/After:/i).first()).toBeVisible()
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-targeted-reassessment-results.png') })
+
+    // Follow Next Action to Updated Mastery Dashboard
+    await page.getByRole('button', { name: /View Updated Mastery/i }).click()
+    await page.waitForFunction(() => window.location.pathname === '/competencies')
+    await expect(page.getByText('Recent Competency Explanations')).toBeVisible()
+
+    guards.assertClean()
+  })
 })

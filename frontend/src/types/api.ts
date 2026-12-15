@@ -189,6 +189,27 @@ export interface QuestionReview {
   explanation: string
 }
 
+export interface TargetedConceptOutcome {
+  granularity: 'SKILL' | 'TOPIC' | 'SUBTOPIC'
+  conceptId: string
+  conceptName: string
+  beforeProficiency: number | null
+  beforeEvidenceStatus: EvidenceStatus | null
+  afterProficiency: number | null
+  afterEvidenceStatus: EvidenceStatus | null
+  proficiencyDelta: number | null
+  comparableImprovement: boolean
+  stalledProgress: boolean
+  nextAction: string
+}
+
+export interface TargetedOutcome {
+  planId: string
+  targets: TargetedConceptOutcome[]
+  overallNextAction: string
+  outcomeSummary: string
+}
+
 export interface AssessmentResult {
   attemptId: string
   roleId: string | null
@@ -207,6 +228,7 @@ export interface AssessmentResult {
   topicScores?: TopicScore[]
   subtopicScores?: SubtopicScore[]
   questionReviews: QuestionReview[]
+  targetedOutcome?: TargetedOutcome | null
 }
 
 export interface AssessmentHistoryItem {

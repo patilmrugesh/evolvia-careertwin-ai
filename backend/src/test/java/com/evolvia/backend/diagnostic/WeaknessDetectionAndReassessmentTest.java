@@ -355,5 +355,107 @@ class WeaknessDetectionAndReassessmentTest {
             List<Integer> codes = List.of(results.get(0).get(), results.get(1).get());
             assertThat(codes).containsExactlyInAnyOrder(201, 409);
         }
+
+        // 7. Starting again after STARTED fails with 409
+        mockMvc.perform(post("/api/v1/reassessments/plans/" + planId + "/start")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void targetedReassessment_recordsBeforeAfterOutcomeAndExcludesDrafts() throws Exception {
+        // Seed a DRAFT question on topic1 and verify it is never selected in assessments
+        UUID draftId = UUID.randomUUID();
+        Skill prereqSkill = skillRepository.findById(prereqSkillId).orElseThrow();
+        SkillTopic topic1 = topicRepository.findById(topic1Id).orElseThrow();
+        SkillSubtopic st1 = subtopicRepository.findAll().stream()
+                .filter(s -> s.getTopic().getId().equals(topic1Id))
+                .findFirst().orElseThrow();
+        questionRepository.saveAndFlush(Question.builder()
+                .id(draftId)
+                .questionGroupId(UUID.randomUUID())
+                .version(1)
+                .skill(prereqSkill)
+                .topic(topic1)
+                .subtopic(st1)
+                .difficulty(Difficulty.EASY)
+                .questionType(QuestionType.MCQ_SINGLE)
+                .provenance(QuestionProvenance.AI_GENERATED_DRAFT)
+                .reviewStatus(QuestionReviewStatus.DRAFT)
+                .prompt("UNPUBLISHED_DRAFT_MARKER: Should never appear in assessment")
+                .options(List.of(
+                        new QuestionOption("A", "Ans A"),
+                        new QuestionOption("B", "Ans B"),
+                        new QuestionOption("C", "Ans C"),
+                        new QuestionOption("D", "Ans D")))
+                .correctOptionId("A")
+                .explanation("Draft explanation.")
+                .active(false)
+                .build());
+
+        // Fail Java Core first so it becomes DEMONSTRATED_WEAKNESS (0%)
+        MvcResult start = mockMvc.perform(post("/api/v1/assessments/start")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "scopeType", "SKILL",
+                                "scopeId", prereqSkillId.toString(),
+                                "questionCount", 5))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(start.getResponse().getContentAsString()).doesNotContain("UNPUBLISHED_DRAFT_MARKER");
+        JsonNode startJson = objectMapper.readTree(start.getResponse().getContentAsString());
+        List<Map<String, String>> wrongAnswers = new ArrayList<>();
+        for (JsonNode q : startJson.get("questions")) {
+            wrongAnswers.add(Map.of("questionId", q.get("id").asText(), "optionId", "B"));
+        }
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", startJson.get("attemptId").asText(),
+                                "answers", wrongAnswers))))
+                .andExpect(status().isOk());
+
+        // Create and start targeted reassessment on topic1 (3 fresh questions)
+        MvcResult planRes = mockMvc.perform(post("/api/v1/reassessments/plans")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "roleId", roleId.toString(),
+                                "questionCount", 3,
+                                "targets", List.of(Map.of("granularity", "TOPIC", "conceptId", topic1Id.toString()))))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String planId = objectMapper.readTree(planRes.getResponse().getContentAsString()).get("planId").asText();
+
+        MvcResult tStart = mockMvc.perform(post("/api/v1/reassessments/plans/" + planId + "/start")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(tStart.getResponse().getContentAsString()).doesNotContain("UNPUBLISHED_DRAFT_MARKER");
+        JsonNode tStartJson = objectMapper.readTree(tStart.getResponse().getContentAsString());
+        List<Map<String, String>> rightAnswers = new ArrayList<>();
+        for (JsonNode q : tStartJson.get("questions")) {
+            rightAnswers.add(Map.of("questionId", q.get("id").asText(), "optionId", "A"));
+        }
+
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", tStartJson.get("attemptId").asText(),
+                                "answers", rightAnswers))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetedOutcome.planId").value(planId))
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].beforeProficiency").value(0.0))
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].afterProficiency", greaterThan(0.0)))
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].comparableImprovement").value(true));
+
+        // Career recommendations remain available and preserve LATEST_ELIGIBLE parity
+        mockMvc.perform(get("/api/v1/recommendations")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recommendations").isArray());
     }
 }

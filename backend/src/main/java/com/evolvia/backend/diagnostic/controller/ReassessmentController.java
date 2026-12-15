@@ -2,12 +2,14 @@ package com.evolvia.backend.diagnostic.controller;
 
 import com.evolvia.backend.assessment.dto.AssessmentAttemptResponse;
 import com.evolvia.backend.auth.service.AuthenticatedUser;
+import com.evolvia.backend.common.exception.ConflictException;
 import com.evolvia.backend.diagnostic.dto.CreateReassessmentPlanRequest;
 import com.evolvia.backend.diagnostic.dto.ReassessmentPlanResponse;
 import com.evolvia.backend.diagnostic.dto.ReassessmentRecommendationsResponse;
 import com.evolvia.backend.diagnostic.service.ReassessmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +32,9 @@ public class ReassessmentController {
 
     private final ReassessmentService reassessmentService;
 
+    @Value("${app.reassessment.enabled:true}")
+    private boolean reassessmentEnabled = true;
+
     @GetMapping("/recommendations")
     public ResponseEntity<ReassessmentRecommendationsResponse> getRecommendations(
             @AuthenticationPrincipal AuthenticatedUser principal,
@@ -41,6 +46,12 @@ public class ReassessmentController {
     public ResponseEntity<ReassessmentPlanResponse> createPlan(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody CreateReassessmentPlanRequest request) {
+        if (!reassessmentEnabled) {
+            throw new ConflictException(
+                    "REASSESSMENT_DISABLED",
+                    "Targeted reassessment is currently disabled by configuration."
+            );
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(reassessmentService.createPlan(principal.userId(), request));
     }
@@ -49,6 +60,12 @@ public class ReassessmentController {
     public ResponseEntity<AssessmentAttemptResponse> startPlan(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable UUID planId) {
+        if (!reassessmentEnabled) {
+            throw new ConflictException(
+                    "REASSESSMENT_DISABLED",
+                    "Targeted reassessment is currently disabled by configuration."
+            );
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(reassessmentService.startPlan(principal.userId(), planId));
     }

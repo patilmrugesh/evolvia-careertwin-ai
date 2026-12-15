@@ -335,6 +335,30 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
     await expect(page.getByText(/Measured competency updates only after validated reassessment/i)).toBeVisible()
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-adaptive-learning-session.png') })
 
+    // Follow completed learning session -> Verify via Reassessment -> Targeted Reassessment -> Results (Strategy Adaptation)
+    await page.getByRole('button', { name: /Verify via Reassessment/i }).first().click()
+    await page.waitForFunction(() => window.location.pathname === '/assessments')
+    await page.getByRole('tab', { name: 'Targeted' }).click()
+    const startTargetedBtn = page.getByRole('button', { name: /Start Targeted Reassessment/i }).first()
+    if (await startTargetedBtn.isVisible()) {
+      await startTargetedBtn.click()
+      await page.waitForFunction(() => /\/assessments\/[0-9a-f-]+$/.test(window.location.pathname))
+      while (true) {
+        await page.locator('input[type="radio"]').first().check()
+        const nextBtn = page.getByRole('button', { name: /^Next$/i })
+        if ((await nextBtn.isVisible()) && (await nextBtn.isEnabled())) {
+          await nextBtn.click()
+        } else {
+          break
+        }
+      }
+      await page.getByRole('button', { name: /Submit Assessment/i }).click()
+      await page.getByRole('button', { name: /Confirm Submit/i }).click()
+      await page.waitForFunction(() => window.location.pathname.endsWith('/results'))
+      await expect(page.getByText('Targeted Reassessment Outcome')).toBeVisible()
+      await expect(page.getByText(/Strategy:/i).first()).toBeVisible()
+    }
+
     guards.assertClean()
   })
 })

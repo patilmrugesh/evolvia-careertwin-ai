@@ -23,7 +23,10 @@ public record TargetedOutcomeDto(
             BigDecimal proficiencyDelta,
             boolean comparableImprovement,
             boolean stalledProgress,
-            String nextAction
+            String nextAction,
+            String previousStrategy,
+            String updatedStrategy,
+            String strategyAdaptationExplanation
     ) {
     }
 }

@@ -357,4 +357,100 @@ class AdaptiveLearningControllerTest {
             assertThat(granted).isEqualTo(2); // 2 * 100 = 200 daily limit
         }
     }
+
+    @Test
+    void fullAdaptiveLoop_sessionToTargetedReassessment_rotatesStrategyOnStallAndRecordsBeforeAfter() throws Exception {
+        // Seed 3 additional published questions so targeted reassessment has fresh questions after 5-MCQ baseline
+        Skill skill = skillRepository.findById(skillId).orElseThrow();
+        SkillTopic topic = topicRepository.findAll().get(0);
+        SkillSubtopic sub = subtopicRepository.findAll().get(0);
+        for (int i = 5; i < 8; i++) {
+            questionRepository.save(Question.builder()
+                    .id(UUID.randomUUID()).questionGroupId(UUID.randomUUID()).version(1)
+                    .skill(skill).topic(topic).subtopic(sub)
+                    .difficulty(Difficulty.EASY)
+                    .questionType(QuestionType.MCQ_SINGLE).provenance(QuestionProvenance.CURATED)
+                    .reviewStatus(QuestionReviewStatus.PUBLISHED)
+                    .prompt("REST Fresh Q" + i)
+                    .options(List.of(
+                            new QuestionOption("A", "Correct"),
+                            new QuestionOption("B", "Wrong B"),
+                            new QuestionOption("C", "Wrong C"),
+                            new QuestionOption("D", "Wrong D")))
+                    .correctOptionId("A").explanation("Explanation " + i).active(true).build());
+        }
+
+        // 1. Baseline SKILL assessment (all wrong -> 0% MEASURED weakness)
+        MvcResult start1 = mockMvc.perform(post("/api/v1/assessments/start")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "scopeType", "SKILL", "scopeId", skillId.toString(), "questionCount", 5))))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode s1Json = objectMapper.readTree(start1.getResponse().getContentAsString());
+        List<Map<String, String>> wrong1 = new ArrayList<>();
+        for (JsonNode q : s1Json.get("questions")) {
+            wrong1.add(Map.of("questionId", q.get("id").asText(), "optionId", "B"));
+        }
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", s1Json.get("attemptId").asText(), "answers", wrong1))))
+                .andExpect(status().isOk());
+
+        // 2. Start & complete a FOUNDATIONAL_CONCEPT learning session
+        MvcResult sessRes = mockMvc.perform(post("/api/v1/learning-sessions")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "roleId", roleId.toString(),
+                                "granularity", "SKILL",
+                                "conceptId", skillId.toString(),
+                                "selectedStrategy", "FOUNDATIONAL_CONCEPT",
+                                "curatedResourceId", resourceId.toString(),
+                                "availableMinutes", 30))))
+                .andExpect(status().isCreated()).andReturn();
+        String sessionId = objectMapper.readTree(sessRes.getResponse().getContentAsString()).get("sessionId").asText();
+        mockMvc.perform(patch("/api/v1/learning-sessions/" + sessionId)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "COMPLETED", "reportedMinutes", 20))))
+                .andExpect(status().isOk());
+
+        // 3. Create, start & submit targeted reassessment (all wrong -> stalled comparable cycle -> strategy rotates!)
+        MvcResult planRes = mockMvc.perform(post("/api/v1/reassessments/plans")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "roleId", roleId.toString(),
+                                "questionCount", 3,
+                                "targets", List.of(Map.of("granularity", "SKILL", "conceptId", skillId.toString()))))))
+                .andExpect(status().isCreated()).andReturn();
+        String planId = objectMapper.readTree(planRes.getResponse().getContentAsString()).get("planId").asText();
+
+        MvcResult tStart = mockMvc.perform(post("/api/v1/reassessments/plans/" + planId + "/start")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode tStartJson = objectMapper.readTree(tStart.getResponse().getContentAsString());
+        List<Map<String, String>> wrong2 = new ArrayList<>();
+        for (JsonNode q : tStartJson.get("questions")) {
+            wrong2.add(Map.of("questionId", q.get("id").asText(), "optionId", "B"));
+        }
+        mockMvc.perform(post("/api/v1/assessments/submit")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "attemptId", tStartJson.get("attemptId").asText(), "answers", wrong2))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].previousStrategy").value("FOUNDATIONAL_CONCEPT"))
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].updatedStrategy").value(org.hamcrest.Matchers.not("FOUNDATIONAL_CONCEPT")))
+                .andExpect(jsonPath("$.targetedOutcome.targets[0].strategyAdaptationExplanation").isNotEmpty());
+
+        assertThat(strategyHistoryRepository.count()).isEqualTo(1);
+        var updatedSession = sessionRepository.findById(UUID.fromString(sessionId)).orElseThrow();
+        assertThat(updatedSession.getLinkedReassessmentPlan()).isNotNull();
+        assertThat(updatedSession.getLinkedReassessmentPlan().getId().toString()).isEqualTo(planId);
+        assertThat(updatedSession.getAfterProficiency()).isNotNull();
+    }
 }

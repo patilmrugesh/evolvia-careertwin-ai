@@ -10,13 +10,13 @@
   - `ResourceRankingService` (`RESOURCE_RANK_V1`): Non-negative exposure penalty, `NOT_HELPFUL` exclusion filter, canonical URL deduplication, and explicit `VERIFIED`/`ESTIMATED`/`UNAVAILABLE` metadata distinction.
   - `LearningPromptService.buildAdaptivePrompt`: Strategy-aware, misconception-aware, time-bounded external AI tutor prompts with zero PII and zero answer keys.
   - `AdaptiveLearningController`: `/api/v1/adaptive/recommendations`, `/api/v1/adaptive/skills/{skillId}/resources`, `/api/v1/learning-sessions/**`, `/api/v1/resources/feedback`, `/api/v1/adaptive/sessions/{sessionId}/tutor-prompt`, gated by `APP_ADAPTIVE_LEARNING_ENABLED`.
-- **Frontend (`V1.5`)**: Integrated Adaptive Learning Plan & Ranked Resources, Learning Sessions, Feedback, and External AI Tutor Prompt into `CompetencyDashboardPage` and `SkillDetailPage`; updated footer to `V1.5`.
+- **Frontend (`V1.5`)**: Integrated Adaptive Learning Plan & Ranked Resources, Learning Sessions (including auto-linked session-to-reassessment & `Verify via Reassessment`), Feedback, and External AI Tutor Prompt into `CompetencyDashboardPage`, `RoadmapDetailPage` / `RoadmapItemCard` (adaptive strategy, alternative resources, feedback), `AssessmentResultsPage` (`previousStrategy -> updatedStrategy` & adaptation explanation), and `SkillDetailPage`; updated footer to `V1.5`.
 - **Verification**:
-  - Backend: **99/99** tests passing (`./mvnw clean verify -Dspring.profiles.active=test -B`, including PG16 `V12 -> V18` upgrade).
+  - Backend: **103/103** tests passing (`./mvnw clean verify -Dspring.profiles.active=test -B`, including PG16 `V12 -> V18` upgrade, `AdaptiveStrategyAndRankingTest`, `AdaptiveLearningControllerTest`, and `AdaptiveExternalDiscoveryTest`).
   - Frontend: **23/23** unit tests passing, `oxlint` **0 warnings/errors**, `npm audit --omit=dev --audit-level=critical` **0 vulnerabilities**, clean Vite build.
-  - Playwright Acceptance (`./scripts/run-acceptance.sh`): **7/7** passing (`13.9 s`).
-  - 512 MiB Docker Benchmark: Cached recommendations `p95 = 38.39 ms` (`avg = 24.93 ms`), container memory `344.1 MiB / 512 MiB` (`OOMKilled=false`, `RestartCount=0`).
-  - V1.4 Rollback Compatibility: Verified `v1.4.0` against `V18` DB with populated V1.5 sessions (`200` on auth/competencies/recommendations/assessments, `201` on roadmap, `V1.5` recovery `409` gated & `1` session preserved).
+  - Playwright Acceptance (`./scripts/run-acceptance.sh`): **7/7** passing (`14.5 s`, including full adaptive loop through targeted reassessment & strategy adaptation).
+  - 512 MiB Docker Benchmark: Cached recommendations `p95 = 36.83 ms` (`avg = 23.66 ms`), 8 concurrent requests OK, session create `11.10 ms`, session complete `10.53 ms`, cgroup peak **`338.27 MiB / 512 MiB`** (`OOMKilled=false`, `RestartCount=0`).
+  - V1.4 Rollback Compatibility & Feature Gate: Verified `v1.4.0` against `V18` DB with populated V1.5 sessions (`200` on auth/competencies/recommendations/assessments, `201` on roadmap, `V1.5` recovery `409` gated including indirect reassessment hook & `1` session preserved).
 
 ## [1.4.0] - 2026-12-15
 ### Released (V1.4.0 – Targeted Reassessment, Weakness Detection & O(N log N) Backfill)

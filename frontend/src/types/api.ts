@@ -201,6 +201,9 @@ export interface TargetedConceptOutcome {
   comparableImprovement: boolean
   stalledProgress: boolean
   nextAction: string
+  previousStrategy?: string | null
+  updatedStrategy?: string | null
+  strategyAdaptationExplanation?: string | null
 }
 
 export interface TargetedOutcome {

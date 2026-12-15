@@ -108,6 +108,9 @@ public class AdaptiveLearningService {
     private final StudentCompetencyProfileRepository competencyProfileRepository;
     private final CompetencyProperties competencyProperties;
 
+    @org.springframework.beans.factory.annotation.Value("${app.adaptive-learning.enabled:true}")
+    private boolean adaptiveLearningEnabled = true;
+
     private final ExecutorService discoveryPool = Executors.newFixedThreadPool(4);
 
     @PreDestroy
@@ -510,20 +513,44 @@ public class AdaptiveLearningService {
      */
     @Transactional
     public void recordReassessmentCycleOutcome(UUID userId, ReassessmentPlan plan, List<ReassessmentPlanTarget> targets) {
-        if (plan == null || strategyHistoryRepository.existsByUserIdAndSourceReassessmentPlanId(userId, plan.getId())) {
+        if (!adaptiveLearningEnabled || plan == null
+                || strategyHistoryRepository.existsByUserIdAndSourceReassessmentPlanId(userId, plan.getId())) {
             return;
         }
         User user = userRepository.findById(userId).orElse(null);
         if (user == null) {
             return;
         }
-        List<LearningSession> linked = sessionRepository.findByUserIdAndLinkedReassessmentPlanId(userId, plan.getId());
+        List<LearningSession> linked = new ArrayList<>(sessionRepository.findByUserIdAndLinkedReassessmentPlanId(userId, plan.getId()));
+        List<LearningSession> recentSessions = sessionRepository.findTop20ByUserIdOrderByCreatedAtDesc(userId);
         List<AdaptiveStrategyHistory> existingHistory = strategyHistoryRepository.findByUserIdOrderByCreatedAtDesc(userId);
 
         for (ReassessmentPlanTarget t : targets) {
-            boolean improved = t.getAfterProficiency() != null && t.getBeforeProficiency() != null
+            boolean comparable = t.getBeforeEvidenceStatus() == EvidenceStatus.MEASURED
+                    && t.getAfterEvidenceStatus() == EvidenceStatus.MEASURED
+                    && t.getBeforeProficiency() != null
+                    && t.getAfterProficiency() != null;
+            boolean improved = comparable
                     && t.getAfterProficiency().subtract(t.getBeforeProficiency()).compareTo(BigDecimal.valueOf(5.00)) >= 0;
-            String reasonCode = improved ? "COMPARABLE_IMPROVEMENT_RECORDED" : "STALLED_COMPARABLE_CYCLE";
+            String reasonCode = !comparable
+                    ? "INCOMPARABLE_OR_INSUFFICIENT_EVIDENCE"
+                    : (improved ? "COMPARABLE_IMPROVEMENT_RECORDED" : "STALLED_COMPARABLE_CYCLE");
+
+            // Auto-link most recent unlinked COMPLETED session for this concept if none explicitly linked
+            boolean hasExplicitLink = linked.stream()
+                    .anyMatch(ls -> ls.getGranularity() == t.getGranularity() && ls.conceptId().equals(t.conceptId()));
+            if (!hasExplicitLink) {
+                recentSessions.stream()
+                        .filter(ls -> ls.getLinkedReassessmentPlan() == null
+                                && ls.getStatus() == LearningSessionStatus.COMPLETED
+                                && ls.getGranularity() == t.getGranularity()
+                                && ls.conceptId().equals(t.conceptId()))
+                        .findFirst()
+                        .ifPresent(ls -> {
+                            ls.linkReassessmentPlan(plan);
+                            linked.add(ls);
+                        });
+            }
 
             int prevCycles = (int) existingHistory.stream()
                     .filter(h -> h.getGranularity() == t.getGranularity() && h.conceptId().equals(t.conceptId()))
@@ -532,11 +559,44 @@ public class AdaptiveLearningService {
                     .filter(ls -> ls.getGranularity() == t.getGranularity() && ls.conceptId().equals(t.conceptId()))
                     .map(LearningSession::getSelectedStrategy)
                     .findFirst()
-                    .orElse(LearningStrategy.FOUNDATIONAL_CONCEPT);
+                    .orElseGet(() -> existingHistory.stream()
+                            .filter(h -> h.getGranularity() == t.getGranularity() && h.conceptId().equals(t.conceptId()))
+                            .map(AdaptiveStrategyHistory::getSelectedStrategy)
+                            .findFirst()
+                            .orElse(LearningStrategy.FOUNDATIONAL_CONCEPT));
+
+            // Select next adapted strategy deterministically for persisted outcome clarity
+            int unsuccessfulCycles = (int) existingHistory.stream()
+                    .filter(h -> h.getGranularity() == t.getGranularity()
+                            && h.conceptId().equals(t.conceptId())
+                            && "STALLED_COMPARABLE_CYCLE".equals(h.getAdaptationReasonCode()))
+                    .count() + ("STALLED_COMPARABLE_CYCLE".equals(reasonCode) ? 1 : 0);
+
+            AdaptiveStrategyEngine.StrategyDecision nextDecision = strategyEngine.selectStrategy(
+                    new AdaptiveStrategyEngine.StrategyContext(
+                            comparable && !improved
+                                    ? com.evolvia.backend.diagnostic.entity.DiagnosticCategory.DEMONSTRATED_WEAKNESS
+                                    : com.evolvia.backend.diagnostic.entity.DiagnosticCategory.MEETS_TARGET,
+                            t.getAfterEvidenceStatus() != null ? t.getAfterEvidenceStatus() : EvidenceStatus.UNKNOWN,
+                            t.getAfterProficiency(),
+                            BigDecimal.valueOf(70),
+                            com.evolvia.backend.competency.entity.CompetencyTrend.STABLE,
+                            false,
+                            false,
+                            List.of(),
+                            null,
+                            30,
+                            usedStrategy,
+                            "STALLED_COMPARABLE_CYCLE".equals(reasonCode),
+                            "STALLED_COMPARABLE_CYCLE".equals(reasonCode) ? 1 : 0,
+                            unsuccessfulCycles,
+                            1
+                    )
+            );
 
             for (LearningSession ls : linked) {
                 if (ls.getGranularity() == t.getGranularity() && ls.conceptId().equals(t.conceptId())) {
-                    ls.recordOutcome(t.getAfterProficiency(), t.getAfterEvidenceStatus(), reasonCode);
+                    ls.recordOutcome(t.getAfterProficiency(), t.getAfterEvidenceStatus(), nextDecision.reasonCode());
                     sessionRepository.save(ls);
                 }
             }
@@ -549,15 +609,13 @@ public class AdaptiveLearningService {
                     .topic(t.getTopic())
                     .subtopic(t.getSubtopic())
                     .algorithmVersion(AdaptiveStrategyEngine.ALGORITHM_VERSION)
-                    .selectedStrategy(usedStrategy)
-                    .previousStrategy(existingHistory.stream()
-                            .filter(h -> h.getGranularity() == t.getGranularity() && h.conceptId().equals(t.conceptId()))
-                            .map(AdaptiveStrategyHistory::getSelectedStrategy)
-                            .findFirst()
-                            .orElse(null))
+                    .selectedStrategy(nextDecision.selectedStrategy())
+                    .previousStrategy(usedStrategy)
                     .adaptationReasonCode(reasonCode)
                     .reasonParams(Map.of(
                             "improved", improved,
+                            "comparable", comparable,
+                            "explanation", nextDecision.explanation(),
                             "before", t.getBeforeProficiency() != null ? t.getBeforeProficiency() : "UNKNOWN",
                             "after", t.getAfterProficiency() != null ? t.getAfterProficiency() : "UNKNOWN"
                     ))

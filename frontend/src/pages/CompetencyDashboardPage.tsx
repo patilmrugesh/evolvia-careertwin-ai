@@ -544,7 +544,7 @@ export function CompetencyDashboardPage() {
                         >
                           AI Tutor Prompt
                         </Button>
-                        {s.status !== 'COMPLETED' && s.status !== 'SKIPPED' && (
+                        {s.status !== 'COMPLETED' && s.status !== 'SKIPPED' ? (
                           <Button
                             size="sm"
                             disabled={sessionBusyId === s.sessionId}
@@ -552,7 +552,13 @@ export function CompetencyDashboardPage() {
                           >
                             Complete Session
                           </Button>
-                        )}
+                        ) : s.status === 'COMPLETED' ? (
+                          <Link to="/assessments?scopeType=TARGETED_REASSESSMENT">
+                            <Button size="sm" variant="secondary">
+                              Verify via Reassessment
+                            </Button>
+                          </Link>
+                        ) : null}
                       </div>
                     </div>
                   ))}

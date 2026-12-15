@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, CheckCircle2, RefreshCw } from 'lucide-react'
-import { fetchRoadmap, regenerateRoadmap, updateTaskStatus } from '@/services/api'
-import type { LearningTaskStatus, RoadmapDetail, RoadmapItem } from '@/types/api'
+import { fetchAdaptiveRecommendations, fetchRoadmap, regenerateRoadmap, updateTaskStatus } from '@/services/api'
+import type { AdaptiveConceptRecommendation, LearningTaskStatus, RoadmapDetail, RoadmapItem } from '@/types/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { RoadmapItemCard } from '@/features/roadmap/RoadmapItemCard'
@@ -12,6 +12,7 @@ export function RoadmapDetailPage() {
   const navigate = useNavigate()
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null)
+  const [adaptiveBySkillId, setAdaptiveBySkillId] = useState<Record<string, AdaptiveConceptRecommendation>>({})
   const [loading, setLoading] = useState(true)
   const [regenerating, setRegenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,6 +25,17 @@ export function RoadmapDetailPage() {
         if (active) {
           setRoadmap(data)
           setError(null)
+          fetchAdaptiveRecommendations(data.roleId, 30, false)
+            .then((adap) => {
+              if (!active) return
+              const map: Record<string, AdaptiveConceptRecommendation> = {}
+              for (const rec of adap.recommendations) {
+                const sid = rec.parentSkillId ?? rec.conceptId
+                if (!map[sid]) map[sid] = rec
+              }
+              setAdaptiveBySkillId(map)
+            })
+            .catch(() => {})
         }
       })
       .catch((err) => {
@@ -216,6 +228,7 @@ export function RoadmapDetailPage() {
                   roadmapId={roadmap.id}
                   item={item}
                   isArchived={isArchived}
+                  adaptiveRec={adaptiveBySkillId[item.skillId] ?? null}
                   onStatusChange={handleStatusChange}
                 />
               ))}

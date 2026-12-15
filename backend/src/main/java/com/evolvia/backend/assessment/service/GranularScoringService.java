@@ -149,7 +149,9 @@ public class GranularScoringService {
             AssessmentScopeType scopeType,
             List<AssessmentAnswer> skillAnswers,
             SkillCoverageContext context) {
-        if (scopeType == AssessmentScopeType.TOPIC || scopeType == AssessmentScopeType.SUBTOPIC) {
+        if (scopeType == AssessmentScopeType.TOPIC
+                || scopeType == AssessmentScopeType.SUBTOPIC
+                || scopeType == AssessmentScopeType.TARGETED_REASSESSMENT) {
             return EvidenceStatus.INSUFFICIENT_EVIDENCE;
         }
         int total = skillAnswers.size();

@@ -106,6 +106,7 @@ public class AssessmentService {
                 case SKILL -> skill.getId();
                 case TOPIC -> topic.getId();
                 case SUBTOPIC -> subtopic.getId();
+                case TARGETED_REASSESSMENT -> null;
             };
         }
     }
@@ -140,11 +141,11 @@ public class AssessmentService {
                         : skillTopicRepository.findBySkillIdInAndActiveTrueOrderBySkillIdAscDisplayOrderAsc(skillIds).size();
             }
             case SKILL -> skillTopicRepository.findBySkillIdAndActiveTrueOrderByDisplayOrderAsc(resolved.skill().getId()).size();
-            case TOPIC, SUBTOPIC -> 1;
+            case TOPIC, SUBTOPIC, TARGETED_REASSESSMENT -> 1;
         };
 
         int minRecommended = switch (effectiveType) {
-            case COMPREHENSIVE, ROLE, SKILL -> evidenceProperties.getSkillMinQuestions();
+            case COMPREHENSIVE, ROLE, SKILL, TARGETED_REASSESSMENT -> evidenceProperties.getSkillMinQuestions();
             case TOPIC -> evidenceProperties.getTopicMinQuestions();
             case SUBTOPIC -> evidenceProperties.getSubtopicMinQuestions();
         };
@@ -410,13 +411,16 @@ public class AssessmentService {
                         .orElseThrow(() -> new ResourceNotFoundException("SUBTOPIC_NOT_FOUND", "Subtopic not found"));
                 yield new ResolvedScope(AssessmentScopeType.SUBTOPIC, null, null, null, subtopic, subtopic.getName());
             }
+            case TARGETED_REASSESSMENT -> throw new ConflictException(
+                    "TARGETED_REASSESSMENT_UNAVAILABLE",
+                    "Targeted reassessment is unavailable during V1.3 emergency rollback mode.");
             case COMPREHENSIVE -> throw new IllegalStateException("Unreachable");
         };
     }
 
     private List<Question> loadPublishedCandidates(ResolvedScope scope) {
         return switch (scope.scopeType()) {
-            case COMPREHENSIVE -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
+            case COMPREHENSIVE, TARGETED_REASSESSMENT -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
                     QuestionReviewStatus.PUBLISHED);
             case ROLE -> {
                 List<UUID> skillIds = roleSkillRepository.findByIdRoleIdOrderByWeightDescSkillIdAsc(scope.role().getId())
@@ -629,6 +633,7 @@ public class AssessmentService {
             case SKILL -> attempt.getTargetSkill() != null ? attempt.getTargetSkill().getName() : "Skill Assessment";
             case TOPIC -> attempt.getTargetTopic() != null ? attempt.getTargetTopic().getName() : "Topic Assessment";
             case SUBTOPIC -> attempt.getTargetSubtopic() != null ? attempt.getTargetSubtopic().getName() : "Subtopic Assessment";
+            case TARGETED_REASSESSMENT -> "Targeted Reassessment (V1.4)";
         };
     }
 

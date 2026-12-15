@@ -22,14 +22,25 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  fetchAdaptiveRecommendations,
+  fetchAdaptiveTutorPrompt,
   fetchCompetencyOverview,
+  fetchLearningSessions,
   fetchSkillCompetency,
   fetchWeaknesses,
+  createLearningSession,
+  submitResourceFeedback,
+  updateLearningSession,
 } from '@/services/api'
 import {
+  type AdaptiveConceptRecommendation,
+  type AdaptiveRecommendationResponse,
+  type AdaptiveTutorPromptResponse,
   type CompetencyDetailResponse,
   type CompetencyOverviewResponse,
   type CompetencyTrend,
+  type FeedbackRating,
+  type LearningSessionResponse,
   type WeaknessOverviewResponse,
 } from '@/types/api'
 import {
@@ -74,6 +85,11 @@ function TrendBadge({ trend }: { trend: CompetencyTrend }) {
 export function CompetencyDashboardPage() {
   const [overview, setOverview] = useState<CompetencyOverviewResponse | null>(null)
   const [diagnostics, setDiagnostics] = useState<WeaknessOverviewResponse | null>(null)
+  const [adaptive, setAdaptive] = useState<AdaptiveRecommendationResponse | null>(null)
+  const [sessions, setSessions] = useState<LearningSessionResponse[]>([])
+  const [tutorPrompt, setTutorPrompt] = useState<AdaptiveTutorPromptResponse | null>(null)
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null)
+  const [adaptiveMessage, setAdaptiveMessage] = useState<string | null>(null)
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null)
   const [skillDetail, setSkillDetail] = useState<CompetencyDetailResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -83,11 +99,18 @@ export function CompetencyDashboardPage() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchCompetencyOverview(), fetchWeaknesses(null, 0, 10).catch(() => null)])
-      .then(([data, diag]) => {
+    Promise.all([
+      fetchCompetencyOverview(),
+      fetchWeaknesses(null, 0, 10).catch(() => null),
+      fetchAdaptiveRecommendations(null, 30, false).catch(() => null),
+      fetchLearningSessions(0, 5).catch(() => null),
+    ])
+      .then(([data, diag, adap, sess]) => {
         if (cancelled) return
         setOverview(data)
         setDiagnostics(diag)
+        setAdaptive(adap)
+        setSessions(sess?.content ?? [])
         setErrorMessage(null)
         if (data.skills.length > 0 && !selectedSkillId) {
           const firstMeasured = data.skills.find((s) => s.evidenceStatus !== 'UNKNOWN')
@@ -125,6 +148,81 @@ export function CompetencyDashboardPage() {
       cancelled = true
     }
   }, [selectedSkillId])
+
+  async function handleStartLearningSession(rec: AdaptiveConceptRecommendation) {
+    setSessionBusyId(rec.conceptId)
+    setAdaptiveMessage(null)
+    try {
+      const topRes = rec.rankedResources[0] ?? null
+      const created = await createLearningSession({
+        roleId: adaptive?.roleId,
+        granularity: rec.granularity,
+        conceptId: rec.conceptId,
+        selectedStrategy: rec.selectedStrategy,
+        curatedResourceId: topRes?.curatedResourceId ?? null,
+        discoveredResourceId: topRes?.discoveredResourceId ?? null,
+        availableMinutes: adaptive?.availableMinutes ?? 30,
+      })
+      setSessions((prev) => [created, ...prev.slice(0, 4)])
+      setAdaptiveMessage(`Started ${rec.selectedStrategy.replaceAll('_', ' ')} session for ${rec.conceptName}.`)
+    } catch (err) {
+      setAdaptiveMessage(err instanceof Error ? err.message : 'Unable to start learning session.')
+    } finally {
+      setSessionBusyId(null)
+    }
+  }
+
+  async function handleCompleteSession(sessionId: string) {
+    setSessionBusyId(sessionId)
+    setAdaptiveMessage(null)
+    try {
+      const updated = await updateLearningSession(sessionId, {
+        status: 'COMPLETED',
+        reportedMinutes: 25,
+      })
+      setSessions((prev) => prev.map((s) => (s.sessionId === sessionId ? updated : s)))
+      setAdaptiveMessage('Learning session completed. Measured competency updates only after validated reassessment.')
+    } catch (err) {
+      setAdaptiveMessage(err instanceof Error ? err.message : 'Unable to update learning session.')
+    } finally {
+      setSessionBusyId(null)
+    }
+  }
+
+  async function handleFeedback(rec: AdaptiveConceptRecommendation, rating: FeedbackRating) {
+    const topRes = rec.rankedResources[0]
+    if (!topRes) return
+    setSessionBusyId(rec.conceptId)
+    setAdaptiveMessage(null)
+    try {
+      await submitResourceFeedback({
+        granularity: rec.granularity,
+        conceptId: rec.conceptId,
+        curatedResourceId: topRes.curatedResourceId,
+        discoveredResourceId: topRes.discoveredResourceId,
+        rating,
+      })
+      const refreshed = await fetchAdaptiveRecommendations(adaptive?.roleId, adaptive?.availableMinutes ?? 30, false)
+      setAdaptive(refreshed)
+      setAdaptiveMessage(`Feedback (${rating.replaceAll('_', ' ')}) saved for ${topRes.title}.`)
+    } catch (err) {
+      setAdaptiveMessage(err instanceof Error ? err.message : 'Unable to submit feedback.')
+    } finally {
+      setSessionBusyId(null)
+    }
+  }
+
+  async function handleLoadTutorPrompt(sessionId: string) {
+    setSessionBusyId(sessionId)
+    try {
+      const p = await fetchAdaptiveTutorPrompt(sessionId)
+      setTutorPrompt(p)
+    } catch (err) {
+      setAdaptiveMessage(err instanceof Error ? err.message : 'Unable to generate AI tutor prompt.')
+    } finally {
+      setSessionBusyId(null)
+    }
+  }
 
   if (loading) {
     return (
@@ -301,6 +399,181 @@ export function CompetencyDashboardPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* V1.5 Adaptive Learning Strategy, Ranked Resources & Sessions */}
+      {adaptive && adaptive.recommendations.length > 0 && (
+        <Card className="border-border">
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">
+                  Adaptive Learning Plan &amp; Ranked Resources
+                </CardTitle>
+                <CardDescription>
+                  Personalized strategies ({adaptive.strategyAlgorithmVersion}) and resources ({adaptive.rankingAlgorithmVersion}). Completing learning sessions does not directly change measured competency.
+                </CardDescription>
+              </div>
+              <Badge variant="outline">Budget: {adaptive.availableMinutes} min</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {adaptiveMessage && (
+              <p className="text-xs rounded-md bg-muted px-3 py-2 text-foreground">{adaptiveMessage}</p>
+            )}
+            <div className="space-y-3">
+              {adaptive.recommendations.slice(0, 3).map((rec) => {
+                const topRes = rec.rankedResources[0] ?? null
+                return (
+                  <div
+                    key={`adap-${rec.granularity}-${rec.conceptId}`}
+                    className="rounded-lg border border-border p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-sm text-foreground">{rec.conceptName}</span>
+                        <Badge>{rec.selectedStrategy.replaceAll('_', ' ')}</Badge>
+                        {rec.rotatedFromPrevious && (
+                          <Badge variant="secondary">Strategy Adapted</Badge>
+                        )}
+                        {rec.consolidationBreakRecommended && (
+                          <Badge variant="outline">Consolidation Break</Badge>
+                        )}
+                      </div>
+                      <span className="text-muted-foreground">
+                        Fresh MCQs: {rec.freshQuestionsAvailable} · Next: {rec.recommendedNextAction.replaceAll('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground">{rec.strategyExplanation}</p>
+
+                    {topRes ? (
+                      <div className="rounded-md bg-muted/50 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={topRes.canonicalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {topRes.title}
+                            </a>
+                            <Badge variant="outline">{topRes.providerCode}</Badge>
+                            <Badge variant="secondary">
+                              {topRes.metadataVerified ? 'Verified metadata' : `Metadata: ${topRes.metadataStatus}`}
+                            </Badge>
+                            {topRes.skillLevelFallback && (
+                              <Badge variant="outline">Skill-level fallback</Badge>
+                            )}
+                          </div>
+                          <p className="text-muted-foreground">
+                            {topRes.attributionText}
+                            {topRes.estimatedMinutes != null ? ` · ~${topRes.estimatedMinutes} min` : ' · Duration unavailable'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={sessionBusyId === rec.conceptId}
+                            onClick={() => handleFeedback(rec, 'HELPFUL')}
+                          >
+                            Helpful
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={sessionBusyId === rec.conceptId}
+                            onClick={() => handleFeedback(rec, 'NOT_HELPFUL')}
+                          >
+                            Not Helpful
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={sessionBusyId === rec.conceptId}
+                            onClick={() => handleStartLearningSession(rec)}
+                          >
+                            Start Learning Session
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-md bg-muted/40 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <p className="text-muted-foreground">
+                          No matching resource found; start a learning session to generate a personalized external AI tutor prompt.
+                        </p>
+                        <Button
+                          size="sm"
+                          disabled={sessionBusyId === rec.conceptId}
+                          onClick={() => handleStartLearningSession(rec)}
+                        >
+                          Start Learning Session
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {sessions.length > 0 && (
+              <div className="pt-2 border-t border-border space-y-2">
+                <p className="text-xs font-semibold text-foreground">Recent Learning Sessions</p>
+                <div className="space-y-2">
+                  {sessions.slice(0, 3).map((s) => (
+                    <div
+                      key={s.sessionId}
+                      className="rounded-md border border-border p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-medium text-foreground">{s.conceptName}</span>{' '}
+                        <span className="text-muted-foreground">
+                          · {s.selectedStrategy.replaceAll('_', ' ')} · Status: <strong>{s.status}</strong>
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={sessionBusyId === s.sessionId}
+                          onClick={() => handleLoadTutorPrompt(s.sessionId)}
+                        >
+                          AI Tutor Prompt
+                        </Button>
+                        {s.status !== 'COMPLETED' && s.status !== 'SKIPPED' && (
+                          <Button
+                            size="sm"
+                            disabled={sessionBusyId === s.sessionId}
+                            onClick={() => handleCompleteSession(s.sessionId)}
+                          >
+                            Complete Session
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tutorPrompt && (
+              <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    External AI Tutor Prompt — {tutorPrompt.conceptName} ({tutorPrompt.selectedStrategy.replaceAll('_', ' ')})
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setTutorPrompt(null)}>
+                    Close
+                  </Button>
+                </div>
+                <p className="text-muted-foreground">{tutorPrompt.disclaimer}</p>
+                <pre className="whitespace-pre-wrap rounded bg-card border border-border p-2.5 text-[11px] text-foreground">
+                  {tutorPrompt.prompt}
+                </pre>
               </div>
             )}
           </CardContent>

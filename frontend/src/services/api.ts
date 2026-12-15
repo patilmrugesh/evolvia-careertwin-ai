@@ -523,3 +523,101 @@ export async function startReassessmentPlan(planId: string): Promise<import('@/t
     true
   )
 }
+
+// ── V1.5: Adaptive Learning & Sessions ─────────────────────────────────────
+
+export async function fetchAdaptiveRecommendations(
+  roleId?: string | null,
+  availableMinutes?: number,
+  includeExternal = false
+): Promise<import('@/types/api').AdaptiveRecommendationResponse> {
+  const params = new URLSearchParams()
+  if (roleId) params.set('roleId', roleId)
+  if (availableMinutes) params.set('availableMinutes', String(availableMinutes))
+  if (includeExternal) params.set('includeExternal', 'true')
+  const qs = params.toString()
+  return request<import('@/types/api').AdaptiveRecommendationResponse>(
+    `/api/v1/adaptive/recommendations${qs ? `?${qs}` : ''}`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function fetchSkillAdaptiveResources(
+  skillId: string
+): Promise<import('@/types/api').RankedResource[]> {
+  return request<import('@/types/api').RankedResource[]>(
+    `/api/v1/adaptive/skills/${skillId}/resources`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function createLearningSession(body: {
+  roleId?: string | null
+  granularity: import('@/types/api').ConceptGranularity
+  conceptId: string
+  selectedStrategy?: import('@/types/api').LearningStrategy
+  curatedResourceId?: string | null
+  discoveredResourceId?: string | null
+  availableMinutes?: number
+  clientRequestId?: string
+}): Promise<import('@/types/api').LearningSessionResponse> {
+  return request<import('@/types/api').LearningSessionResponse>(
+    '/api/v1/learning-sessions',
+    { method: 'POST', body: JSON.stringify(body) },
+    true
+  )
+}
+
+export async function fetchLearningSessions(page = 0, size = 10): Promise<{
+  content: import('@/types/api').LearningSessionResponse[]
+  totalElements: number
+}> {
+  return request(
+    `/api/v1/learning-sessions?page=${page}&size=${size}`,
+    { method: 'GET' },
+    true
+  )
+}
+
+export async function updateLearningSession(
+  sessionId: string,
+  body: {
+    status: import('@/types/api').LearningSessionStatus
+    reportedMinutes?: number
+    practiceNotes?: string
+    linkedReassessmentPlanId?: string
+  }
+): Promise<import('@/types/api').LearningSessionResponse> {
+  return request<import('@/types/api').LearningSessionResponse>(
+    `/api/v1/learning-sessions/${sessionId}`,
+    { method: 'PATCH', body: JSON.stringify(body) },
+    true
+  )
+}
+
+export async function submitResourceFeedback(body: {
+  granularity: import('@/types/api').ConceptGranularity
+  conceptId: string
+  curatedResourceId?: string | null
+  discoveredResourceId?: string | null
+  rating: import('@/types/api').FeedbackRating
+  comment?: string
+}): Promise<unknown> {
+  return request(
+    '/api/v1/resources/feedback',
+    { method: 'POST', body: JSON.stringify(body) },
+    true
+  )
+}
+
+export async function fetchAdaptiveTutorPrompt(
+  sessionId: string
+): Promise<import('@/types/api').AdaptiveTutorPromptResponse> {
+  return request<import('@/types/api').AdaptiveTutorPromptResponse>(
+    `/api/v1/adaptive/sessions/${sessionId}/tutor-prompt`,
+    { method: 'GET' },
+    true
+  )
+}

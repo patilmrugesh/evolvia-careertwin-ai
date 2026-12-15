@@ -780,3 +780,107 @@ export interface ReassessmentRecommendationsResponse {
   roleName: string | null
   recommendations: ReassessmentPlan[]
 }
+
+// ── V1.5: Adaptive Learning & Dynamic Resource Discovery ───────────────────
+
+export type LearningStrategy =
+  | 'PREREQUISITE_REVISION'
+  | 'MISCONCEPTION_FOCUSED'
+  | 'FOUNDATIONAL_CONCEPT'
+  | 'WORKED_EXAMPLES'
+  | 'VISUAL_EXPLANATIONS'
+  | 'GUIDED_PRACTICE'
+  | 'INTERACTIVE_EXERCISES'
+  | 'PROJECT_BASED'
+  | 'ADVANCED_PROBLEM_SOLVING'
+
+export type LearningSessionStatus = 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED'
+export type FeedbackRating = 'HELPFUL' | 'NOT_HELPFUL' | 'TOO_EASY' | 'TOO_HARD'
+
+export interface RankedResource {
+  curatedResourceId: string | null
+  discoveredResourceId: string | null
+  providerCode: string
+  title: string
+  summary: string | null
+  canonicalUrl: string
+  resourceType: string
+  difficulty: string | null
+  estimatedMinutes: number | null
+  metadataVerified: boolean
+  metadataStatus: 'VERIFIED' | 'ESTIMATED' | 'UNAVAILABLE'
+  attributionText: string
+  licenseName: string | null
+  rankScore: number
+  exposurePenalty: number
+  skillLevelFallback: boolean
+}
+
+export interface AdaptiveConceptRecommendation {
+  conceptId: string
+  conceptName: string
+  granularity: ConceptGranularity
+  parentSkillId: string | null
+  parentSkillName: string | null
+  diagnosticCategory: DiagnosticCategory
+  proficiencyScore: number | null
+  evidenceStatus: EvidenceStatus
+  selectedStrategy: LearningStrategy
+  strategyScore: number
+  reasonCode: string
+  strategyExplanation: string
+  consolidationBreakRecommended: boolean
+  rotatedFromPrevious: boolean
+  freshQuestionsAvailable: number
+  reassessmentRecommended: boolean
+  recommendedNextAction: string
+  possibleMisconceptions: string[]
+  rankedResources: RankedResource[]
+}
+
+export interface AdaptiveRecommendationResponse {
+  strategyAlgorithmVersion: string
+  rankingAlgorithmVersion: string
+  roleId: string | null
+  roleName: string | null
+  availableMinutes: number
+  providerStatuses: Record<string, string>
+  recommendations: AdaptiveConceptRecommendation[]
+}
+
+export interface LearningSessionResponse {
+  sessionId: string
+  roleId: string | null
+  granularity: ConceptGranularity
+  conceptId: string
+  conceptName: string
+  selectedStrategy: LearningStrategy
+  strategyAlgorithmVersion: string
+  strategyExplanation: string
+  learningObjective: string
+  curatedResourceId: string | null
+  discoveredResourceId: string | null
+  resourceTitle: string | null
+  resourceUrl: string | null
+  resourceProvider: string | null
+  availableMinutes: number
+  reportedMinutes: number | null
+  practiceNotes: string | null
+  status: LearningSessionStatus
+  linkedReassessmentPlanId: string | null
+  beforeProficiency: number | null
+  beforeEvidenceStatus: EvidenceStatus | null
+  afterProficiency: number | null
+  afterEvidenceStatus: EvidenceStatus | null
+  nextActionCode: string | null
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface AdaptiveTutorPromptResponse {
+  sessionId: string
+  conceptName: string
+  selectedStrategy: LearningStrategy
+  prompt: string
+  disclaimer: string
+}

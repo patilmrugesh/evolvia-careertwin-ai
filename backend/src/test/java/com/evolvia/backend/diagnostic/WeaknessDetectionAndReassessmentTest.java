@@ -79,6 +79,9 @@ class WeaknessDetectionAndReassessmentTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private com.evolvia.backend.adaptive.repository.AdaptiveStrategyHistoryRepository adaptiveStrategyHistoryRepository;
+    @Autowired private com.evolvia.backend.adaptive.repository.LearningSessionRepository learningSessionRepository;
+    @Autowired private com.evolvia.backend.adaptive.repository.ResourceFeedbackRepository resourceFeedbackRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private StudentProfileRepository profileRepository;
     @Autowired private CareerRoleRepository careerRoleRepository;
@@ -227,6 +230,9 @@ class WeaknessDetectionAndReassessmentTest {
     }
 
     private void cleanAll() {
+        resourceFeedbackRepository.deleteAll();
+        learningSessionRepository.deleteAll();
+        adaptiveStrategyHistoryRepository.deleteAll();
         eventRepository.deleteAll();
         competencyProfileRepository.deleteAll();
         processingLogRepository.deleteAll();

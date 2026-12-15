@@ -1,5 +1,6 @@
 package com.evolvia.backend.assessment.service;
 
+import com.evolvia.backend.adaptive.service.AdaptiveLearningService;
 import com.evolvia.backend.assessment.config.AssessmentEvidenceProperties;
 import com.evolvia.backend.assessment.dto.AssessmentAttemptResponse;
 import com.evolvia.backend.assessment.dto.AssessmentCoverageResponse;
@@ -102,6 +103,7 @@ public class AssessmentService {
     private final StudentCompetencyProfileRepository competencyProfileRepository;
     private final ReassessmentPlanRepository reassessmentPlanRepository;
     private final ReassessmentPlanTargetRepository reassessmentPlanTargetRepository;
+    private final org.springframework.beans.factory.ObjectProvider<AdaptiveLearningService> adaptiveLearningServiceProvider;
 
     private record ResolvedScope(
             AssessmentScopeType scopeType,
@@ -799,6 +801,10 @@ public class AssessmentService {
         reassessmentPlanTargetRepository.saveAll(targets);
         plan.markCompleted(completedAt);
         reassessmentPlanRepository.save(plan);
+        AdaptiveLearningService adaptiveService = adaptiveLearningServiceProvider.getIfAvailable();
+        if (adaptiveService != null) {
+            adaptiveService.recordReassessmentCycleOutcome(userId, plan, targets);
+        }
     }
 
     private BigDecimal percentage(int correct, int total) {

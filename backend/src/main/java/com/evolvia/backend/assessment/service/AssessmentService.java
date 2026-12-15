@@ -1,5 +1,8 @@
 package com.evolvia.backend.assessment.service;
 
+import com.evolvia.backend.adaptive.entity.AdaptiveStrategyHistory;
+import com.evolvia.backend.adaptive.repository.AdaptiveStrategyHistoryRepository;
+import com.evolvia.backend.adaptive.service.AdaptiveLearningService;
 import com.evolvia.backend.assessment.config.AssessmentEvidenceProperties;
 import com.evolvia.backend.assessment.dto.AssessmentAttemptResponse;
 import com.evolvia.backend.assessment.dto.AssessmentCoverageResponse;
@@ -102,6 +105,8 @@ public class AssessmentService {
     private final StudentCompetencyProfileRepository competencyProfileRepository;
     private final ReassessmentPlanRepository reassessmentPlanRepository;
     private final ReassessmentPlanTargetRepository reassessmentPlanTargetRepository;
+    private final org.springframework.beans.factory.ObjectProvider<AdaptiveLearningService> adaptiveLearningServiceProvider;
+    private final org.springframework.beans.factory.ObjectProvider<AdaptiveStrategyHistoryRepository> strategyHistoryRepositoryProvider;
 
     private record ResolvedScope(
             AssessmentScopeType scopeType,
@@ -691,6 +696,13 @@ public class AssessmentService {
         int stalledCount = 0;
         int insufficientCount = 0;
 
+        AdaptiveStrategyHistoryRepository historyRepo = strategyHistoryRepositoryProvider.getIfAvailable();
+        List<AdaptiveStrategyHistory> planHistory = historyRepo != null
+                ? historyRepo.findByUserIdOrderByCreatedAtDesc(attempt.getUser().getId()).stream()
+                        .filter(h -> h.getSourceReassessmentPlan() != null && h.getSourceReassessmentPlan().getId().equals(planId))
+                        .toList()
+                : List.of();
+
         for (ReassessmentPlanTarget t : targets) {
             BigDecimal before = t.getBeforeProficiency();
             BigDecimal after = t.getAfterProficiency();
@@ -734,6 +746,18 @@ public class AssessmentService {
                 }
             }
 
+            AdaptiveStrategyHistory matchedHistory = planHistory.stream()
+                    .filter(h -> h.getGranularity() == t.getGranularity() && h.conceptId().equals(t.conceptId()))
+                    .findFirst()
+                    .orElse(null);
+            String prevStrategy = matchedHistory != null && matchedHistory.getPreviousStrategy() != null
+                    ? matchedHistory.getPreviousStrategy().name() : null;
+            String updatedStrategy = matchedHistory != null ? matchedHistory.getSelectedStrategy().name() : null;
+            String strategyExplanation = matchedHistory != null && matchedHistory.getReasonParams() != null
+                    && matchedHistory.getReasonParams().get("explanation") != null
+                    ? String.valueOf(matchedHistory.getReasonParams().get("explanation"))
+                    : null;
+
             targetDtos.add(new TargetedOutcomeDto.TargetedConceptOutcomeDto(
                     t.getGranularity(),
                     t.conceptId(),
@@ -745,7 +769,10 @@ public class AssessmentService {
                     delta,
                     comparableImprovement,
                     stalledProgress,
-                    nextAction
+                    nextAction,
+                    prevStrategy,
+                    updatedStrategy,
+                    strategyExplanation
             ));
         }
 
@@ -799,6 +826,10 @@ public class AssessmentService {
         reassessmentPlanTargetRepository.saveAll(targets);
         plan.markCompleted(completedAt);
         reassessmentPlanRepository.save(plan);
+        AdaptiveLearningService adaptiveService = adaptiveLearningServiceProvider.getIfAvailable();
+        if (adaptiveService != null) {
+            adaptiveService.recordReassessmentCycleOutcome(userId, plan, targets);
+        }
     }
 
     private BigDecimal percentage(int correct, int total) {

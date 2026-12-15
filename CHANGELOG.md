@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.0-local] - 2026-12-15 (branch: `release/v1.5.0`, release candidate)
+### Implemented Locally (V1.5.0 – Adaptive Learning Intelligence & Dynamic Resource Discovery)
+- **Additive Flyway Migration (`V18`)**:
+  - `V18__adaptive_learning_intelligence.sql`: Added `discovered_resources` (canonical URL SHA-256 deduplication, `metadata_verified` flag, `attribution_text`), `discovered_resource_concepts` (many-to-many with strict concept XOR), `adaptive_strategy_history` (idempotent cycle tracking via `uq_ash_reassessment_plan`), `learning_sessions` (`PLANNED`/`IN_PROGRESS`/`COMPLETED`/`SKIPPED`, `client_request_id` idempotency, before/after proficiency snapshots), `resource_feedback` (`HELPFUL`/`NOT_HELPFUL`/`TOO_EASY`/`TOO_HARD`, revisable), and `provider_quota_usage`.
+- **Adaptive Strategy & Resource Discovery (`com.evolvia.backend.adaptive`)**:
+  - `AdaptiveStrategyEngine` (`ADAPTIVE_STRATEGY_V1`): 9 strategies (`PREREQUISITE_REVISION`, `MISCONCEPTION_FOCUSED`, `FOUNDATIONAL_CONCEPT`, `WORKED_EXAMPLES`, `VISUAL_EXPLANATIONS`, `GUIDED_PRACTICE`, `INTERACTIVE_EXERCISES`, `PROJECT_BASED`, `ADVANCED_PROBLEM_SOLVING`), eligibility-before-ranking, combined boost cap (`<= 25`), modality rotation after stalled comparable cycles, and 3-cycle `CONSOLIDATION_BREAK` loop prevention.
+  - `ResourceDiscoveryProvider` SPI & `UrlSafetyValidator`: `CuratedCatalogueProvider` (always-on fallback), `MdnIndexProvider` (`search-index.json`, 24h cached), optional `YouTubeDiscoveryProvider` (`YOUTUBE_API_KEY`, 100-unit search reservation), `StackExchangeProvider` (disabled without `STACKEXCHANGE_KEY`), and optional `GitHubRepoProvider` (`GITHUB_TOKEN`). Protected by HTTPS domain allowlist, private/loopback IP SSRF checks, `Redirect.NEVER`, 2.5s total discovery deadline, circuit breakers, and atomic `ProviderQuotaService` reservations.
+  - `ResourceRankingService` (`RESOURCE_RANK_V1`): Non-negative exposure penalty, `NOT_HELPFUL` exclusion filter, canonical URL deduplication, and explicit `VERIFIED`/`ESTIMATED`/`UNAVAILABLE` metadata distinction.
+  - `LearningPromptService.buildAdaptivePrompt`: Strategy-aware, misconception-aware, time-bounded external AI tutor prompts with zero PII and zero answer keys.
+  - `AdaptiveLearningController`: `/api/v1/adaptive/recommendations`, `/api/v1/adaptive/skills/{skillId}/resources`, `/api/v1/learning-sessions/**`, `/api/v1/resources/feedback`, `/api/v1/adaptive/sessions/{sessionId}/tutor-prompt`, gated by `APP_ADAPTIVE_LEARNING_ENABLED`.
+- **Frontend (`V1.5`)**: Integrated Adaptive Learning Plan & Ranked Resources, Learning Sessions (including auto-linked session-to-reassessment & `Verify via Reassessment`), Feedback, and External AI Tutor Prompt into `CompetencyDashboardPage`, `RoadmapDetailPage` / `RoadmapItemCard` (adaptive strategy, alternative resources, feedback), `AssessmentResultsPage` (`previousStrategy -> updatedStrategy` & adaptation explanation), and `SkillDetailPage`; updated footer to `V1.5`.
+- **Verification**:
+  - Backend: **103/103** tests passing (`./mvnw clean verify -Dspring.profiles.active=test -B`, including PG16 `V12 -> V18` upgrade, `AdaptiveStrategyAndRankingTest`, `AdaptiveLearningControllerTest`, and `AdaptiveExternalDiscoveryTest`).
+  - Frontend: **23/23** unit tests passing, `oxlint` **0 warnings/errors**, `npm audit --omit=dev --audit-level=critical` **0 vulnerabilities**, clean Vite build.
+  - Playwright Acceptance (`./scripts/run-acceptance.sh`): **7/7** passing (`14.5 s`, including full adaptive loop through targeted reassessment & strategy adaptation).
+  - 512 MiB Docker Benchmark: Cached recommendations `p95 = 36.83 ms` (`avg = 23.66 ms`), 8 concurrent requests OK, session create `11.10 ms`, session complete `10.53 ms`, cgroup peak **`338.27 MiB / 512 MiB`** (`OOMKilled=false`, `RestartCount=0`).
+  - V1.4 Rollback Compatibility & Feature Gate: Verified `v1.4.0` against `V18` DB with populated V1.5 sessions (`200` on auth/competencies/recommendations/assessments, `201` on roadmap, `V1.5` recovery `409` gated including indirect reassessment hook & `1` session preserved).
+
 ## [1.4.0] - 2026-12-15
 ### Released (V1.4.0 – Targeted Reassessment, Weakness Detection & O(N log N) Backfill)
 - **Additive Flyway Migrations (`V16`–`V17`)**:

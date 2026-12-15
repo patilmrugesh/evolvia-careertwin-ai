@@ -405,8 +405,8 @@ class TaxonomyMigrationAndIntegrityTest {
                     .locations("classpath:db/migration")
                     .load();
             var result = v17Flyway.migrate();
-            assertThat(result.migrationsExecuted).isEqualTo(5);
-            assertThat(result.targetSchemaVersion).isEqualTo("17");
+            assertThat(result.migrationsExecuted).isEqualTo(6);
+            assertThat(result.targetSchemaVersion).isEqualTo("18");
 
             try (Connection conn = DriverManager.getConnection(
                     upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword());

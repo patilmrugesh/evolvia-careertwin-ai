@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Sparkles, Clock, BookOpen, Target } from 'lucide-react'
-import type { LearningPromptResponse, LearningTaskStatus, RoadmapItem } from '@/types/api'
-import { fetchLearningPrompt } from '@/services/api'
+import type {
+  AdaptiveConceptRecommendation,
+  FeedbackRating,
+  LearningPromptResponse,
+  LearningTaskStatus,
+  RoadmapItem,
+} from '@/types/api'
+import { fetchLearningPrompt, submitResourceFeedback } from '@/services/api'
 import { Button } from '@/components/ui/Button'
 import { LearningPromptCard } from './LearningPromptCard'
 import { cn } from '@/lib/utils'
@@ -11,6 +17,7 @@ interface RoadmapItemCardProps {
   roadmapId: string
   item: RoadmapItem
   isArchived: boolean
+  adaptiveRec?: AdaptiveConceptRecommendation | null
   onStatusChange: (itemId: string, status: LearningTaskStatus) => Promise<void>
 }
 
@@ -40,9 +47,11 @@ export function RoadmapItemCard({
   roadmapId,
   item,
   isArchived,
+  adaptiveRec,
   onStatusChange,
 }: RoadmapItemCardProps) {
   const [updating, setUpdating] = useState(false)
+  const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null)
   const [promptLoading, setPromptLoading] = useState(false)
   const [promptData, setPromptData] = useState<LearningPromptResponse | null>(null)
   const [promptError, setPromptError] = useState<string | null>(null)
@@ -74,6 +83,21 @@ export function RoadmapItemCard({
       setPromptError(err instanceof Error ? err.message : 'Unable to generate learning prompt')
     } finally {
       setPromptLoading(false)
+    }
+  }
+
+  async function handleResourceFeedback(rating: FeedbackRating) {
+    if (!item.resource) return
+    try {
+      await submitResourceFeedback({
+        granularity: 'SKILL',
+        conceptId: item.skillId,
+        curatedResourceId: item.resource.id,
+        rating,
+      })
+      setFeedbackNotice(`Feedback saved (${rating.replaceAll('_', ' ')}).`)
+    } catch {
+      setFeedbackNotice('Unable to save feedback.')
     }
   }
 
@@ -193,6 +217,48 @@ export function RoadmapItemCard({
             Open resource
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
+        </div>
+      )}
+
+      {item.resource && !isArchived && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Button type="button" size="sm" variant="outline" onClick={() => handleResourceFeedback('HELPFUL')}>
+            Helpful
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => handleResourceFeedback('NOT_HELPFUL')}>
+            Not Helpful
+          </Button>
+          {feedbackNotice && <span className="text-muted-foreground">{feedbackNotice}</span>}
+        </div>
+      )}
+
+      {adaptiveRec && (
+        <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 space-y-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">
+              Adaptive Strategy: {adaptiveRec.selectedStrategy.replaceAll('_', ' ')}
+            </span>
+            <span className="text-muted-foreground">
+              {adaptiveRec.recommendedNextAction.replaceAll('_', ' ')}
+            </span>
+          </div>
+          <p className="text-muted-foreground">{adaptiveRec.strategyExplanation}</p>
+          {adaptiveRec.rankedResources.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-muted-foreground">Alternatives:</span>
+              {adaptiveRec.rankedResources.slice(1, 3).map((alt) => (
+                <a
+                  key={alt.canonicalUrl}
+                  href={alt.canonicalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  {alt.title} ({alt.providerCode})
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

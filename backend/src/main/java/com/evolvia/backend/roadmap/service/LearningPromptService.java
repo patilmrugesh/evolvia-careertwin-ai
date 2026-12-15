@@ -104,5 +104,71 @@ public class LearningPromptService {
                         skillName
                 );
     }
+
+    public String buildAdaptivePrompt(
+            String roleName,
+            String conceptName,
+            String parentSkillName,
+            String learningObjective,
+            String strategyName,
+            String strategyExplanation,
+            EvidenceStatus evidenceStatus,
+            BigDecimal proficiencyScore,
+            List<String> possibleMisconceptions,
+            List<String> weakPrerequisites,
+            int priorSessionsCount,
+            int availableMinutes
+    ) {
+        String evidenceLine = (evidenceStatus == EvidenceStatus.MEASURED && proficiencyScore != null)
+                ? String.format("Estimated proficiency: %s%% (evidence status: MEASURED).", proficiencyScore.stripTrailingZeros().toPlainString())
+                : String.format("Evidence status: %s (treat baseline as diagnostic; do not assume mastery).", evidenceStatus);
+
+        String misconceptionsLine = (possibleMisconceptions == null || possibleMisconceptions.isEmpty())
+                ? "None confirmed across >=2 independent question groups."
+                : String.join("; ", possibleMisconceptions);
+
+        String prereqLine = (weakPrerequisites == null || weakPrerequisites.isEmpty())
+                ? "None flagged."
+                : String.join(", ", weakPrerequisites);
+
+        return """
+                [External AI Tutor Prompt — Copy into your preferred AI assistant]
+                You are an adaptive technical tutor helping an engineering student prepare for %s.
+
+                [Target Concept & Evidence]
+                - Skill / Concept: %s (%s)
+                - Learning Objective: %s
+                - %s
+                - Validated Possible Misconceptions: %s
+                - Prerequisite Gaps: %s
+                - Prior Completed Learning Attempts on Concept: %d
+                - Available Study Time: %d minutes
+
+                [Selected Learning Strategy: %s]
+                - Strategy Rationale: %s
+
+                [Tutoring Protocol]
+                1. Follow the selected learning strategy above within the %d-minute budget.
+                2. Explain concepts progressively, starting from prerequisites if any are listed.
+                3. Provide concrete examples and ask me to attempt each exercise before showing solutions.
+                4. Give targeted feedback on my reasoning and watch for the misconceptions listed above.
+                5. End with a short self-check to confirm readiness for reassessment.
+
+                Note: This prompt is generated for an external AI tutor and contains no personal identifiers or assessment answer keys."""
+                .formatted(
+                        roleName != null ? roleName : "Software Engineering",
+                        conceptName,
+                        parentSkillName != null ? parentSkillName : conceptName,
+                        learningObjective,
+                        evidenceLine,
+                        misconceptionsLine,
+                        prereqLine,
+                        priorSessionsCount,
+                        availableMinutes,
+                        strategyName,
+                        strategyExplanation,
+                        availableMinutes
+                );
+    }
 }
 

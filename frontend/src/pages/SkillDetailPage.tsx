@@ -14,11 +14,12 @@ import {
   ShieldCheck,
   Target,
 } from 'lucide-react'
-import { fetchSkillCompetency, fetchSkillTaxonomy } from '@/services/api'
+import { fetchSkillAdaptiveResources, fetchSkillCompetency, fetchSkillTaxonomy } from '@/services/api'
 import {
   ApiError,
   type CompetencyDetailResponse,
   type PrerequisiteNode,
+  type RankedResource,
   type SkillTaxonomy,
   type TopicSummary,
 } from '@/types/api'
@@ -39,6 +40,7 @@ export function SkillDetailPage() {
   const { skillId } = useParams<{ skillId: string }>()
   const [taxonomy, setTaxonomy] = useState<SkillTaxonomy | null>(null)
   const [competency, setCompetency] = useState<CompetencyDetailResponse | null>(null)
+  const [adaptiveResources, setAdaptiveResources] = useState<RankedResource[]>([])
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [retryTick, setRetryTick] = useState(0)
@@ -69,6 +71,11 @@ export function SkillDetailPage() {
           .catch(() => {
             // Optional longitudinal context; keep Skill Explorer resilient
           })
+        fetchSkillAdaptiveResources(skillId)
+          .then((res) => {
+            if (active) setAdaptiveResources(res)
+          })
+          .catch(() => {})
       })
       .catch((err: Error) => {
         if (!active) return
@@ -196,6 +203,31 @@ export function SkillDetailPage() {
               </Link>
             </div>
           </div>
+
+          {adaptiveResources.length > 0 && (
+            <div className="mt-4 pt-3 border-t border-border space-y-1.5">
+              <p className="text-xs font-medium text-foreground">
+                Curated &amp; Discovered Resources ({adaptiveResources.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {adaptiveResources.slice(0, 4).map((r) => (
+                  <a
+                    key={r.canonicalUrl}
+                    href={r.canonicalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs hover:bg-muted"
+                  >
+                    <span className="font-medium text-primary">{r.title}</span>
+                    <Badge variant="outline" className="text-[10px]">{r.providerCode}</Badge>
+                    <span className="text-[10px] text-muted-foreground">
+                      {r.metadataVerified ? 'Verified' : r.metadataStatus}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {taxonomy.prerequisites.length > 0 && (
             <div className="mt-3 space-y-1.5 border-t border-border pt-3">

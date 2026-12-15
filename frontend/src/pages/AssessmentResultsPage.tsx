@@ -214,6 +214,18 @@ export function AssessmentResultsPage() {
                       </span>
                     )}
                   </div>
+                  {(t.updatedStrategy || t.strategyAdaptationExplanation) && (
+                    <div className="pt-1 border-t border-border/60 text-[11px] text-muted-foreground space-y-0.5">
+                      {t.updatedStrategy && (
+                        <p>
+                          Strategy:{' '}
+                          {t.previousStrategy ? `${t.previousStrategy.replaceAll('_', ' ')} → ` : ''}
+                          <strong className="text-foreground">{t.updatedStrategy.replaceAll('_', ' ')}</strong>
+                        </p>
+                      )}
+                      {t.strategyAdaptationExplanation && <p>{t.strategyAdaptationExplanation}</p>}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

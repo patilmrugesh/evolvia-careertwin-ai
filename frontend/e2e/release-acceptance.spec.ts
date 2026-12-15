@@ -72,7 +72,7 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
     const guards = attachErrorGuards(page)
     await registerLoginAndOnboard(page, studentAEmail, 'Acceptance Student A')
 
-    await expect(page.getByText('Evolvia – CareerTwin AI · V1.4')).toBeVisible()
+    await expect(page.getByText('Evolvia – CareerTwin AI · V1.5')).toBeVisible()
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard.png') })
 
     // Verify refresh token works across reload and explicit /api/v1/auth/refresh
@@ -304,6 +304,60 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
     await page.getByRole('button', { name: /View Updated Mastery/i }).click()
     await page.waitForFunction(() => window.location.pathname === '/competencies')
     await expect(page.getByText('Recent Competency Explanations')).toBeVisible()
+
+    guards.assertClean()
+  })
+
+  test('7. Adaptive Learning Intelligence: Strategy -> Ranked Resource -> Feedback -> Session -> AI Tutor Prompt -> Complete', async ({
+    page,
+  }) => {
+    const guards = attachErrorGuards(page)
+    await loginExisting(page, studentAEmail)
+
+    await page.getByRole('link', { name: 'Mastery' }).click()
+    await page.waitForFunction(() => window.location.pathname === '/competencies')
+    await expect(page.getByText('Adaptive Learning Plan & Ranked Resources')).toBeVisible()
+
+    const helpfulBtn = page.getByRole('button', { name: 'Helpful', exact: true }).first()
+    if (await helpfulBtn.isVisible()) {
+      await helpfulBtn.click()
+      await expect(page.getByText(/Feedback \(HELPFUL\) saved/i)).toBeVisible()
+    }
+
+    await page.getByRole('button', { name: /Start Learning Session/i }).first().click()
+    await expect(page.getByText('Recent Learning Sessions')).toBeVisible()
+
+    await page.getByRole('button', { name: 'AI Tutor Prompt' }).first().click()
+    await expect(page.getByText(/External AI Tutor Prompt —/).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
+
+    await page.getByRole('button', { name: /Complete Session/i }).first().click()
+    await expect(page.getByText(/Measured competency updates only after validated reassessment/i)).toBeVisible()
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-adaptive-learning-session.png') })
+
+    // Follow completed learning session -> Verify via Reassessment -> Targeted Reassessment -> Results (Strategy Adaptation)
+    await page.getByRole('button', { name: /Verify via Reassessment/i }).first().click()
+    await page.waitForFunction(() => window.location.pathname === '/assessments')
+    await page.getByRole('tab', { name: 'Targeted' }).click()
+    const startTargetedBtn = page.getByRole('button', { name: /Start Targeted Reassessment/i }).first()
+    if (await startTargetedBtn.isVisible()) {
+      await startTargetedBtn.click()
+      await page.waitForFunction(() => /\/assessments\/[0-9a-f-]+$/.test(window.location.pathname))
+      while (true) {
+        await page.locator('input[type="radio"]').first().check()
+        const nextBtn = page.getByRole('button', { name: /^Next$/i })
+        if ((await nextBtn.isVisible()) && (await nextBtn.isEnabled())) {
+          await nextBtn.click()
+        } else {
+          break
+        }
+      }
+      await page.getByRole('button', { name: /Submit Assessment/i }).click()
+      await page.getByRole('button', { name: /Confirm Submit/i }).click()
+      await page.waitForFunction(() => window.location.pathname.endsWith('/results'))
+      await expect(page.getByText('Targeted Reassessment Outcome')).toBeVisible()
+      await expect(page.getByText(/Strategy:/i).first()).toBeVisible()
+    }
 
     guards.assertClean()
   })

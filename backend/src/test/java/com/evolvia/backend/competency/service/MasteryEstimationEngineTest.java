@@ -270,4 +270,50 @@ class MasteryEstimationEngineTest {
         assertThat(e2.proficiencyScore()).isEqualByComparingTo("80.00");
         assertThat(e2.trend()).isEqualTo(CompetencyTrend.STABLE);
     }
+
+    @Test
+    void singlePassCheckpoints_matchesOracleComputeAllAcrossOutOfOrderAttempts() {
+        UUID g1 = UUID.randomUUID();
+        UUID g2 = UUID.randomUUID();
+        UUID g3 = UUID.randomUUID();
+        UUID g4 = UUID.randomUUID();
+        UUID a1 = UUID.randomUUID();
+        UUID a2 = UUID.randomUUID();
+        UUID a3Started = UUID.randomUUID();
+        Instant t0 = Instant.parse("2026-12-01T00:00:00Z");
+
+        // a2 started BEFORE a1, but submitted AFTER a1; a3Started is unsubmitted
+        List<AnswerObservation> obs = List.of(
+                new AnswerObservation(a1, AttemptStatus.SUBMITTED, t0.plusSeconds(120), t0.plusSeconds(200),
+                        UUID.randomUUID(), g1, Difficulty.EASY, skillId, topic1, sub1, true),
+                new AnswerObservation(a1, AttemptStatus.SUBMITTED, t0.plusSeconds(120), t0.plusSeconds(200),
+                        UUID.randomUUID(), g2, Difficulty.MEDIUM, skillId, topic2, sub2, false),
+                new AnswerObservation(a2, AttemptStatus.SUBMITTED, t0.plusSeconds(60), t0.plusSeconds(300),
+                        UUID.randomUUID(), g1, Difficulty.EASY, skillId, topic1, sub1, false),
+                new AnswerObservation(a2, AttemptStatus.SUBMITTED, t0.plusSeconds(60), t0.plusSeconds(300),
+                        UUID.randomUUID(), g3, Difficulty.HARD, skillId, topic1, sub1, true),
+                new AnswerObservation(a2, AttemptStatus.SUBMITTED, t0.plusSeconds(60), t0.plusSeconds(300),
+                        UUID.randomUUID(), g4, Difficulty.MEDIUM, skillId, topic2, sub2, true),
+                new AnswerObservation(a3Started, AttemptStatus.STARTED, t0.plusSeconds(90), null,
+                        UUID.randomUUID(), g3, Difficulty.HARD, skillId, topic1, sub1, false)
+        );
+
+        Map<UUID, SkillMetadata> meta = Map.of(skillId, new SkillMetadata(4, 3));
+        Map<ConceptKey, ConceptEstimate> oracleFinal = engine.computeAll(obs, meta, thresholds);
+        List<MasteryEstimationEngine.AttemptCheckpoint> checkpoints =
+                engine.computeAllWithCheckpoints(obs, meta, thresholds);
+
+        assertThat(checkpoints).hasSize(2);
+        assertThat(checkpoints.get(0).attemptId()).isEqualTo(a1);
+        assertThat(checkpoints.get(1).attemptId()).isEqualTo(a2);
+
+        ConceptEstimate oracleSkill = oracleFinal.get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+        ConceptEstimate fastSkill = checkpoints.get(1).touchedEstimates().get(new ConceptKey(ConceptGranularity.SKILL, skillId));
+        assertThat(fastSkill.proficiencyScore()).isEqualByComparingTo(oracleSkill.proficiencyScore());
+        assertThat(fastSkill.effectiveQuestionCount()).isEqualByComparingTo(oracleSkill.effectiveQuestionCount());
+        assertThat(fastSkill.distinctQuestionGroups()).isEqualTo(oracleSkill.distinctQuestionGroups());
+        assertThat(fastSkill.evidenceStatus()).isEqualTo(oracleSkill.evidenceStatus());
+        assertThat(fastSkill.trend()).isEqualTo(oracleSkill.trend());
+        assertThat(fastSkill.consistencyScore()).isEqualTo(oracleSkill.consistencyScore());
+    }
 }

@@ -26,6 +26,11 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
         Instant getLastExposedAt();
     }
 
+    interface QuestionGroupEncounterCount {
+        UUID getQuestionGroupId();
+        long getEncounterCount();
+    }
+
     @EntityGraph(attributePaths = {"skill", "topic", "subtopic"})
     List<Question> findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(QuestionReviewStatus reviewStatus);
 
@@ -59,6 +64,21 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
             GROUP BY q.questionGroupId
             """)
     List<QuestionGroupExposure> findQuestionGroupExposureByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT q.questionGroupId AS questionGroupId,
+                   COUNT(ans) AS encounterCount
+            FROM AssessmentAnswer ans
+            JOIN ans.question q
+            JOIN ans.attempt att
+            WHERE att.user.id = :userId
+              AND att.status IN (
+                  com.evolvia.backend.assessment.entity.AttemptStatus.STARTED,
+                  com.evolvia.backend.assessment.entity.AttemptStatus.SUBMITTED
+              )
+            GROUP BY q.questionGroupId
+            """)
+    List<QuestionGroupEncounterCount> findGroupEncounterCountsForUser(@Param("userId") UUID userId);
 
     @EntityGraph(attributePaths = {"skill"})
     List<Question> findByActiveTrueOrderBySkillIdAscIdAsc();

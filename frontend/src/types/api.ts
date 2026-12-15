@@ -92,7 +92,13 @@ export interface AssessmentQuestion {
   options: QuestionOption[]
 }
 
-export type AssessmentScopeType = 'COMPREHENSIVE' | 'ROLE' | 'SKILL' | 'TOPIC' | 'SUBTOPIC'
+export type AssessmentScopeType =
+  | 'COMPREHENSIVE'
+  | 'ROLE'
+  | 'SKILL'
+  | 'TOPIC'
+  | 'SUBTOPIC'
+  | 'TARGETED_REASSESSMENT'
 
 export interface StartAssessmentRequest {
   roleId?: string | null
@@ -648,4 +654,107 @@ export class ApiError extends Error {
         response.code === 'BACKEND_UNAVAILABLE' ||
         response.code === 'SERVER_WAKING_UP')
   }
+}
+
+export type DiagnosticCategory =
+  | 'UNASSESSED'
+  | 'INSUFFICIENT_EVIDENCE'
+  | 'DEMONSTRATED_WEAKNESS'
+  | 'DECLINING_PERFORMANCE'
+  | 'INCONSISTENT_PERFORMANCE'
+  | 'MEETS_TARGET'
+  | 'STRONG_KNOWLEDGE'
+
+export type DiagnosticAction =
+  | 'DIAGNOSTIC_ASSESSMENT'
+  | 'COLLECT_MORE_EVIDENCE'
+  | 'LEARN_AND_PRACTICE'
+  | 'TARGETED_REASSESSMENT'
+  | 'PREREQUISITE_REVIEW'
+  | 'NEXT_CONCEPT'
+  | 'MAINTENANCE'
+
+export type FreshnessStatus = 'READY' | 'LIMITED_FRESH_QUESTIONS' | 'BLOCKED_NO_FRESH_QUESTIONS'
+
+export interface WeaknessItem {
+  conceptId: string
+  conceptName: string
+  granularity: ConceptGranularity
+  parentSkillId: string
+  parentSkillName: string
+  diagnosticCategory: DiagnosticCategory
+  decliningFlag: boolean
+  inconsistentFlag: boolean
+  priorityScore: number
+  diagnosticNeedScore: number
+  proficiencyScore: number | null
+  targetScore: number
+  evidenceStatus: EvidenceStatus
+  proficiencyBand: ProficiencyBand
+  trend: CompetencyTrend
+  consistencyScore: number | null
+  recurringMissedGroups: number
+  blockedDownstreamCount: number
+  blockingPrerequisiteName: string | null
+  possibleMisconceptions: string[]
+  freshnessStatus: FreshnessStatus
+  unseenQuestionsAvailable: number
+  lowExposureQuestionsAvailable: number
+  saturatedQuestionsCount: number
+  recommendedAction: DiagnosticAction
+  explanation: string
+}
+
+export interface WeaknessOverviewResponse {
+  algorithmVersion: string
+  roleId: string | null
+  roleName: string | null
+  demonstratedWeaknessCount: number
+  insufficientEvidenceCount: number
+  unassessedCount: number
+  page: number
+  size: number
+  totalElements: number
+  weaknesses: WeaknessItem[]
+  diagnosticNeeds: WeaknessItem[]
+}
+
+export interface ReassessmentTarget {
+  conceptId: string
+  conceptName: string
+  granularity: ConceptGranularity
+  targetOrder: number
+  priorityScore: number
+  reasonCode: string
+  reasonParams: Record<string, unknown>
+  allocatedQuestionCount: number
+  freshnessStatus: FreshnessStatus
+  beforeProficiency: number | null
+  beforeEvidenceStatus: EvidenceStatus | null
+  afterProficiency: number | null
+  afterEvidenceStatus: EvidenceStatus | null
+}
+
+export interface ReassessmentPlan {
+  planId: string | null
+  roleId: string | null
+  roleName: string | null
+  status: 'PROPOSED' | 'STARTED' | 'COMPLETED' | 'EXPIRED'
+  algorithmVersion: string
+  freshnessStatus: FreshnessStatus
+  freshnessSummary: Record<string, unknown>
+  requestedQuestionCount: number
+  totalAllocatedQuestions: number
+  canStart: boolean
+  targets: ReassessmentTarget[]
+  createdAt: string | null
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export interface ReassessmentRecommendationsResponse {
+  algorithmVersion: string
+  roleId: string | null
+  roleName: string | null
+  recommendations: ReassessmentPlan[]
 }

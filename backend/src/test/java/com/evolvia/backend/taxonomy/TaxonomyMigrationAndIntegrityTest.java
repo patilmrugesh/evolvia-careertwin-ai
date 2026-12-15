@@ -70,16 +70,19 @@ class TaxonomyMigrationAndIntegrityTest {
     void freshPostgres16Migration_seedsExpectedCountsAndValidAcyclicDag() {
         Integer skillCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM skills", Integer.class);
         Integer roleCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM career_roles", Integer.class);
-        Integer questionCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM questions", Integer.class);
+        Integer questionCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM questions WHERE review_status = 'PUBLISHED' AND active = true", Integer.class);
+        Integer totalQuestionCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM questions", Integer.class);
         Integer resourceCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM learning_resources", Integer.class);
         Integer mappedResourceCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM learning_resources WHERE topic_id IS NOT NULL", Integer.class);
         Integer mappedQuestionCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM questions WHERE topic_id IS NOT NULL AND subtopic_id IS NOT NULL", Integer.class);
+                "SELECT COUNT(*) FROM questions WHERE review_status = 'PUBLISHED' AND topic_id IS NOT NULL AND subtopic_id IS NOT NULL", Integer.class);
 
         assertThat(skillCount).isEqualTo(10);
         assertThat(roleCount).isEqualTo(3);
         assertThat(questionCount).isEqualTo(160);
+        assertThat(totalQuestionCount).isEqualTo(400);
         assertThat(resourceCount).isEqualTo(32);
         assertThat(mappedResourceCount).isEqualTo(18);
         assertThat(mappedQuestionCount).isEqualTo(160);
@@ -384,9 +387,9 @@ class TaxonomyMigrationAndIntegrityTest {
     }
 
     @Test
-    void upgradeFromV12ToV15_preservesHistoricalAttemptsAndAddsVersionedCompetencySchema() {
+    void upgradeFromV12ToV17_preservesHistoricalAttemptsAndExpandsQuestionCatalogueTo400() {
         try (PostgreSQLContainer<?> upgradeDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("evolvia_v12_to_v15")
+                .withDatabaseName("evolvia_v12_to_v17")
                 .withUsername("evolvia_test")
                 .withPassword("evolvia_test")) {
             upgradeDb.start();
@@ -397,13 +400,43 @@ class TaxonomyMigrationAndIntegrityTest {
                     .load();
             v12Flyway.migrate();
 
-            Flyway v15Flyway = Flyway.configure()
+            Flyway v17Flyway = Flyway.configure()
                     .dataSource(upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword())
                     .locations("classpath:db/migration")
                     .load();
-            var result = v15Flyway.migrate();
-            assertThat(result.migrationsExecuted).isEqualTo(3);
-            assertThat(result.targetSchemaVersion).isEqualTo("15");
+            var result = v17Flyway.migrate();
+            assertThat(result.migrationsExecuted).isEqualTo(5);
+            assertThat(result.targetSchemaVersion).isEqualTo("17");
+
+            try (Connection conn = DriverManager.getConnection(
+                    upgradeDb.getJdbcUrl(), upgradeDb.getUsername(), upgradeDb.getPassword());
+                 Statement st = conn.createStatement()) {
+                var rs = st.executeQuery("""
+                        SELECT
+                          COUNT(*) FILTER (WHERE review_status = 'PUBLISHED' AND active = true) AS published_cnt,
+                          COUNT(*) FILTER (WHERE review_status = 'DRAFT' AND active = false) AS draft_cnt,
+                          COUNT(DISTINCT question_group_id) AS group_cnt
+                        FROM questions
+                        """);
+                rs.next();
+                assertThat(rs.getInt("published_cnt")).isEqualTo(160);
+                assertThat(rs.getInt("draft_cnt")).isEqualTo(240);
+                assertThat(rs.getInt("group_cnt")).isEqualTo(400);
+
+                var subRs = st.executeQuery("""
+                        SELECT COUNT(*) FROM (
+                          SELECT st.id
+                          FROM skill_subtopics st
+                          LEFT JOIN questions q ON q.subtopic_id = st.id
+                          GROUP BY st.id
+                          HAVING COUNT(DISTINCT q.question_group_id) < 3
+                        ) s
+                        """);
+                subRs.next();
+                assertThat(subRs.getInt(1)).isEqualTo(0);
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 }

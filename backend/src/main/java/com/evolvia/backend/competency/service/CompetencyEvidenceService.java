@@ -170,88 +170,78 @@ public class CompetencyEvidenceService {
             return;
         }
 
-        record SubmittedAttemptMeta(UUID attemptId, Instant submittedAt) {}
-        Map<UUID, SubmittedAttemptMeta> submittedMetaById = new LinkedHashMap<>();
-        allObs.stream()
-                .filter(o -> o.attemptStatus() == AttemptStatus.SUBMITTED && o.submittedAt() != null)
-                .sorted(java.util.Comparator.comparing(MasteryEstimationEngine.AnswerObservation::submittedAt)
-                        .thenComparing(MasteryEstimationEngine.AnswerObservation::attemptId))
-                .forEach(o -> submittedMetaById.putIfAbsent(
-                        o.attemptId(), new SubmittedAttemptMeta(o.attemptId(), o.submittedAt())));
-
-        Map<UUID, List<MasteryEstimationEngine.AnswerObservation>> obsByAttempt = new HashMap<>();
-        List<MasteryEstimationEngine.AnswerObservation> prefixObs = new ArrayList<>();
-        for (MasteryEstimationEngine.AnswerObservation obs : allObs) {
-            if (obs.attemptStatus() == AttemptStatus.STARTED) {
-                prefixObs.add(obs);
-            } else if (obs.attemptStatus() == AttemptStatus.SUBMITTED) {
-                obsByAttempt.computeIfAbsent(obs.attemptId(), ignored -> new ArrayList<>()).add(obs);
-            }
+        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allObs);
+        List<MasteryEstimationEngine.AttemptCheckpoint> checkpoints =
+                estimationEngine.computeAllWithCheckpoints(allObs, skillMetadata, evidenceProperties);
+        if (checkpoints.isEmpty()) {
+            return;
         }
 
-        Map<UUID, MasteryEstimationEngine.SkillMetadata> skillMetadata = loadSkillMetadata(allObs);
         Map<MasteryEstimationEngine.ConceptKey, StudentCompetencyProfile> profileCache = new HashMap<>();
+        List<CompetencyProcessingLog> logsToSave = new ArrayList<>(checkpoints.size());
+        List<StudentCompetencyEvent> eventsToSave = new ArrayList<>(checkpoints.size() * 4);
+        Instant now = Instant.now();
 
-        for (SubmittedAttemptMeta attemptMeta : submittedMetaById.values()) {
-            CompetencyProcessingLogId logId = new CompetencyProcessingLogId(attemptMeta.attemptId(), version);
-            if (!processingLogRepository.existsById(logId)) {
-                processingLogRepository.save(new CompetencyProcessingLog(logId, Instant.now()));
-            }
+        for (MasteryEstimationEngine.AttemptCheckpoint cp : checkpoints) {
+            logsToSave.add(new CompetencyProcessingLog(new CompetencyProcessingLogId(cp.attemptId(), version), now));
+            AssessmentAttempt attemptRef = attemptRepository.getReferenceById(cp.attemptId());
 
-            List<MasteryEstimationEngine.AnswerObservation> attemptObs =
-                    obsByAttempt.getOrDefault(attemptMeta.attemptId(), List.of());
-            prefixObs.addAll(attemptObs);
+            for (Map.Entry<MasteryEstimationEngine.ConceptKey, MasteryEstimationEngine.ConceptEstimate> entry : cp.touchedEstimates().entrySet()) {
+                MasteryEstimationEngine.ConceptKey key = entry.getKey();
+                MasteryEstimationEngine.ConceptEstimate est = entry.getValue();
+                StudentCompetencyProfile profile = profileCache.get(key);
+                BigDecimal priorProficiency = profile != null ? profile.getProficiencyScore() : null;
+                EvidenceStatus priorStatus = profile != null ? profile.getEvidenceStatus() : EvidenceStatus.UNKNOWN;
 
-            Set<MasteryEstimationEngine.ConceptKey> touched = new HashSet<>();
-            for (MasteryEstimationEngine.AnswerObservation obs : attemptObs) {
-                touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SKILL, obs.skillId()));
-                if (obs.topicId() != null) {
-                    touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.TOPIC, obs.topicId()));
+                if (profile == null) {
+                    profile = buildEmptyProfile(user, key, version, false);
+                    profile.applyEstimate(
+                            est.proficiencyScore(),
+                            est.evidenceStatus(),
+                            est.proficiencyBand(),
+                            est.trend(),
+                            est.consistencyScore(),
+                            est.distinctQuestionGroups(),
+                            est.effectiveQuestionCount(),
+                            est.correctCount(),
+                            est.totalAnswers(),
+                            est.contributingAttempts(),
+                            est.easyCount(),
+                            est.mediumCount(),
+                            est.hardCount(),
+                            est.coveredTopics(),
+                            est.totalTopics(),
+                            est.firstAssessedAt(),
+                            est.lastAssessedAt(),
+                            version
+                    );
+                    profile = profileRepository.save(profile);
+                    profileCache.put(key, profile);
+                } else {
+                    profile.applyEstimate(
+                            est.proficiencyScore(),
+                            est.evidenceStatus(),
+                            est.proficiencyBand(),
+                            est.trend(),
+                            est.consistencyScore(),
+                            est.distinctQuestionGroups(),
+                            est.effectiveQuestionCount(),
+                            est.correctCount(),
+                            est.totalAnswers(),
+                            est.contributingAttempts(),
+                            est.easyCount(),
+                            est.mediumCount(),
+                            est.hardCount(),
+                            est.coveredTopics(),
+                            est.totalTopics(),
+                            est.firstAssessedAt(),
+                            est.lastAssessedAt(),
+                            version
+                    );
                 }
-                if (obs.subtopicId() != null) {
-                    touched.add(new MasteryEstimationEngine.ConceptKey(ConceptGranularity.SUBTOPIC, obs.subtopicId()));
-                }
-            }
 
-            Map<MasteryEstimationEngine.ConceptKey, MasteryEstimationEngine.ConceptEstimate> estimates =
-                    estimationEngine.computeAll(prefixObs, skillMetadata, evidenceProperties);
-
-            AssessmentAttempt attemptRef = attemptRepository.getReferenceById(attemptMeta.attemptId());
-            for (MasteryEstimationEngine.ConceptKey key : touched) {
-                MasteryEstimationEngine.ConceptEstimate est = estimates.get(key);
-                if (est == null) {
-                    continue;
-                }
-                StudentCompetencyProfile existing = profileCache.get(key);
-                BigDecimal priorProficiency = existing != null ? existing.getProficiencyScore() : null;
-                EvidenceStatus priorStatus = existing != null ? existing.getEvidenceStatus() : EvidenceStatus.UNKNOWN;
-
-                StudentCompetencyProfile profile = existing != null ? existing : buildEmptyProfile(user, key, version, false);
-                profile.applyEstimate(
-                        est.proficiencyScore(),
-                        est.evidenceStatus(),
-                        est.proficiencyBand(),
-                        est.trend(),
-                        est.consistencyScore(),
-                        est.distinctQuestionGroups(),
-                        est.effectiveQuestionCount(),
-                        est.correctCount(),
-                        est.totalAnswers(),
-                        est.contributingAttempts(),
-                        est.easyCount(),
-                        est.mediumCount(),
-                        est.hardCount(),
-                        est.coveredTopics(),
-                        est.totalTopics(),
-                        est.firstAssessedAt(),
-                        est.lastAssessedAt(),
-                        version
-                );
-                StudentCompetencyProfile saved = profileRepository.save(profile);
-                profileCache.put(key, saved);
-
-                eventRepository.save(StudentCompetencyEvent.builder()
-                        .profile(saved)
+                eventsToSave.add(StudentCompetencyEvent.builder()
+                        .profile(profile)
                         .attempt(attemptRef)
                         .priorProficiency(priorProficiency)
                         .newProficiency(est.proficiencyScore())
@@ -261,10 +251,14 @@ public class CompetencyEvidenceService {
                         .explanationCode(est.explanationCode().name())
                         .explanationParams(est.explanationParams())
                         .algorithmVersion(version)
-                        .createdAt(attemptMeta.submittedAt())
+                        .createdAt(cp.submittedAt())
                         .build());
             }
         }
+
+        profileRepository.saveAll(profileCache.values());
+        processingLogRepository.saveAll(logsToSave);
+        eventRepository.saveAll(eventsToSave);
 
         // Atomically switch active profiles to the completely rebuilt version
         profileRepository.deactivateOtherVersionsForUser(userId, version);

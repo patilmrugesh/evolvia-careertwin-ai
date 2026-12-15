@@ -105,6 +105,242 @@ public class MasteryEstimationEngine {
     ) {
     }
 
+    public record AttemptCheckpoint(
+            UUID attemptId,
+            Instant submittedAt,
+            Map<ConceptKey, ConceptEstimate> touchedEstimates
+    ) {
+    }
+
+    private record WeightedObservation(AnswerObservation obs, double diffWeight, double expWeight) {
+        double effectiveWeight() {
+            return diffWeight * expWeight;
+        }
+    }
+
+    private static final class ConceptAccumulator {
+        final ConceptKey key;
+        final Set<UUID> distinctGroups = new HashSet<>();
+        final Set<UUID> coveredTopics = new HashSet<>();
+        final EnumSet<Difficulty> distinctDifficulties = EnumSet.noneOf(Difficulty.class);
+        final List<AttemptAggregate> contributing = new ArrayList<>();
+        final List<AttemptAggregate> comparable = new ArrayList<>();
+        int correctCount = 0;
+        int totalAnswers = 0;
+        int easyCount = 0;
+        int mediumCount = 0;
+        int hardCount = 0;
+        int saturatedAnswers = 0;
+        double totalEffectiveCount = 0.0;
+        double recencyNum = 0.0;
+        double recencyDen = 0.0;
+        Instant firstAt = null;
+        Instant lastAt = null;
+
+        ConceptAccumulator(ConceptKey key) {
+            this.key = key;
+        }
+
+        void addAttempt(List<WeightedObservation> attemptObs, int minGroupsPerAttempt, double minWeightPerAttempt) {
+            double wSum = 0.0;
+            double sSum = 0.0;
+            Set<UUID> attemptGroups = new HashSet<>();
+            for (WeightedObservation wo : attemptObs) {
+                AnswerObservation obs = wo.obs();
+                UUID groupId = obs.questionGroupId() != null ? obs.questionGroupId() : obs.questionId();
+                distinctGroups.add(groupId);
+                if (obs.topicId() != null) {
+                    coveredTopics.add(obs.topicId());
+                }
+                distinctDifficulties.add(obs.difficulty());
+                totalAnswers++;
+                if (obs.correct()) {
+                    correctCount++;
+                }
+                switch (obs.difficulty()) {
+                    case EASY -> easyCount++;
+                    case MEDIUM -> mediumCount++;
+                    case HARD -> hardCount++;
+                }
+                if (wo.expWeight() == 0.0) {
+                    saturatedAnswers++;
+                }
+                totalEffectiveCount += wo.expWeight();
+                if (firstAt == null || obs.submittedAt().isBefore(firstAt)) {
+                    firstAt = obs.submittedAt();
+                }
+                if (lastAt == null || obs.submittedAt().isAfter(lastAt)) {
+                    lastAt = obs.submittedAt();
+                }
+
+                double w = wo.effectiveWeight();
+                wSum += w;
+                if (obs.correct()) {
+                    sSum += w;
+                }
+                if (wo.expWeight() > 0.0) {
+                    attemptGroups.add(groupId);
+                }
+            }
+            if (wSum > 0.0) {
+                AttemptAggregate agg = new AttemptAggregate(wSum, sSum, (sSum / wSum) * 100.0, attemptGroups.size());
+                contributing.add(agg);
+                recencyNum = recencyNum * RECENCY_DECAY + sSum;
+                recencyDen = recencyDen * RECENCY_DECAY + wSum;
+                if (agg.distinctGroups() >= minGroupsPerAttempt && agg.weight() >= minWeightPerAttempt) {
+                    comparable.add(agg);
+                }
+            }
+        }
+    }
+
+    public List<AttemptCheckpoint> computeAllWithCheckpoints(
+            List<AnswerObservation> assignedChronologicalAnswers,
+            Map<UUID, SkillMetadata> skillMetadataById,
+            AssessmentEvidenceProperties thresholds) {
+        if (assignedChronologicalAnswers.isEmpty()) {
+            return List.of();
+        }
+
+        List<AnswerObservation> exposureOrdered = assignedChronologicalAnswers.stream()
+                .sorted(Comparator.comparing(AnswerObservation::startedAt)
+                        .thenComparing(AnswerObservation::attemptId)
+                        .thenComparing(AnswerObservation::questionId))
+                .toList();
+
+        Map<UUID, Integer> groupEncounters = new HashMap<>();
+        List<WeightedObservation> submittedWeighted = new ArrayList<>();
+        for (AnswerObservation obs : exposureOrdered) {
+            UUID groupId = obs.questionGroupId() != null ? obs.questionGroupId() : obs.questionId();
+            int encounter = groupEncounters.merge(groupId, 1, Integer::sum);
+            if (obs.attemptStatus() == AttemptStatus.SUBMITTED) {
+                submittedWeighted.add(new WeightedObservation(
+                        obs,
+                        difficultyWeight(obs.difficulty()),
+                        exposureWeight(encounter)
+                ));
+            }
+        }
+
+        if (submittedWeighted.isEmpty()) {
+            return List.of();
+        }
+
+        List<WeightedObservation> gradedChronological = submittedWeighted.stream()
+                .sorted(Comparator.comparing((WeightedObservation w) -> w.obs().submittedAt())
+                        .thenComparing(w -> w.obs().attemptId())
+                        .thenComparing(w -> w.obs().questionId()))
+                .toList();
+
+        Map<UUID, List<WeightedObservation>> byAttempt = new LinkedHashMap<>();
+        Map<UUID, Instant> submittedAtByAttempt = new HashMap<>();
+        for (WeightedObservation wo : gradedChronological) {
+            UUID aid = wo.obs().attemptId();
+            byAttempt.computeIfAbsent(aid, ignored -> new ArrayList<>()).add(wo);
+            submittedAtByAttempt.putIfAbsent(aid, wo.obs().submittedAt());
+        }
+
+        Map<ConceptKey, ConceptAccumulator> accumulators = new HashMap<>();
+        List<AttemptCheckpoint> checkpoints = new ArrayList<>(byAttempt.size());
+
+        for (Map.Entry<UUID, List<WeightedObservation>> attemptEntry : byAttempt.entrySet()) {
+            UUID attemptId = attemptEntry.getKey();
+            Instant submittedAt = submittedAtByAttempt.get(attemptId);
+
+            Map<ConceptKey, List<WeightedObservation>> touchedByConcept = new LinkedHashMap<>();
+            for (WeightedObservation wo : attemptEntry.getValue()) {
+                AnswerObservation obs = wo.obs();
+                touchedByConcept.computeIfAbsent(new ConceptKey(ConceptGranularity.SKILL, obs.skillId()), k -> new ArrayList<>()).add(wo);
+                if (obs.topicId() != null) {
+                    touchedByConcept.computeIfAbsent(new ConceptKey(ConceptGranularity.TOPIC, obs.topicId()), k -> new ArrayList<>()).add(wo);
+                }
+                if (obs.subtopicId() != null) {
+                    touchedByConcept.computeIfAbsent(new ConceptKey(ConceptGranularity.SUBTOPIC, obs.subtopicId()), k -> new ArrayList<>()).add(wo);
+                }
+            }
+
+            Map<ConceptKey, ConceptEstimate> touchedEstimates = new LinkedHashMap<>(touchedByConcept.size());
+            for (Map.Entry<ConceptKey, List<WeightedObservation>> cEntry : touchedByConcept.entrySet()) {
+                ConceptKey key = cEntry.getKey();
+                ConceptAccumulator acc = accumulators.computeIfAbsent(key, ConceptAccumulator::new);
+                acc.addAttempt(cEntry.getValue(), minGroupsPerAttempt(key.granularity()), minWeightPerAttempt(key.granularity()));
+
+                BigDecimal proficiency = acc.recencyDen > 0.0
+                        ? BigDecimal.valueOf((acc.recencyNum / acc.recencyDen) * 100.0).setScale(2, RoundingMode.HALF_UP)
+                        : null;
+                BigDecimal consistency = computeSampleConsistency(acc.comparable);
+                CompetencyTrend trend = computeTrend(key.granularity(), acc.comparable, acc.distinctGroups.size());
+                SkillMetadata skillMeta = key.granularity() == ConceptGranularity.SKILL
+                        ? skillMetadataById.getOrDefault(key.conceptId(), new SkillMetadata(1, 1))
+                        : new SkillMetadata(1, 1);
+                EvidenceStatus status = classifyEvidence(
+                        key.granularity(),
+                        acc.distinctGroups.size(),
+                        acc.totalEffectiveCount,
+                        acc.distinctDifficulties.size(),
+                        acc.coveredTopics.size(),
+                        skillMeta,
+                        thresholds
+                );
+                ProficiencyBand band = classifyBand(status, proficiency);
+                CompetencyExplanationCode code = selectExplanationCode(
+                        acc.contributing.size(), status, proficiency, trend, acc.saturatedAnswers,
+                        key.granularity(), acc.coveredTopics.size(), skillMeta.totalActiveTopics()
+                );
+
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("distinctQuestionGroups", acc.distinctGroups.size());
+                params.put("effectiveQuestionCount", BigDecimal.valueOf(acc.totalEffectiveCount).setScale(2, RoundingMode.HALF_UP));
+                params.put("contributingAttempts", acc.contributing.size());
+                params.put("coveredTopics", acc.coveredTopics.size());
+                params.put("totalTopics", key.granularity() == ConceptGranularity.SKILL ? skillMeta.totalActiveTopics() : 1);
+                params.put("saturatedAnswers", acc.saturatedAnswers);
+
+                touchedEstimates.put(key, new ConceptEstimate(
+                        key,
+                        proficiency,
+                        status,
+                        band,
+                        trend,
+                        consistency,
+                        acc.distinctGroups.size(),
+                        BigDecimal.valueOf(acc.totalEffectiveCount).setScale(2, RoundingMode.HALF_UP),
+                        acc.correctCount,
+                        acc.totalAnswers,
+                        acc.contributing.size(),
+                        acc.easyCount,
+                        acc.mediumCount,
+                        acc.hardCount,
+                        acc.coveredTopics.size(),
+                        key.granularity() == ConceptGranularity.SKILL ? skillMeta.totalActiveTopics() : 1,
+                        acc.firstAt,
+                        acc.lastAt,
+                        code,
+                        params
+                ));
+            }
+            checkpoints.add(new AttemptCheckpoint(attemptId, submittedAt, touchedEstimates));
+        }
+
+        return checkpoints;
+    }
+
+    private static int minGroupsPerAttempt(ConceptGranularity granularity) {
+        return switch (granularity) {
+            case SKILL -> 3;
+            case TOPIC -> 2;
+            case SUBTOPIC -> 1;
+        };
+    }
+
+    private static double minWeightPerAttempt(ConceptGranularity granularity) {
+        return switch (granularity) {
+            case SKILL -> 2.40;
+            case TOPIC -> 1.60;
+            case SUBTOPIC -> 0.80;
+        };
+    }
+
     public Map<ConceptKey, ConceptEstimate> computeAll(
             List<AnswerObservation> assignedChronologicalAnswers,
             Map<UUID, SkillMetadata> skillMetadataById,

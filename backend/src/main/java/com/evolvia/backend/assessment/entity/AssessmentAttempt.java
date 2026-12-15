@@ -2,6 +2,7 @@ package com.evolvia.backend.assessment.entity;
 
 import com.evolvia.backend.career.entity.CareerRole;
 import com.evolvia.backend.career.entity.Skill;
+import com.evolvia.backend.diagnostic.entity.ReassessmentPlan;
 import com.evolvia.backend.taxonomy.entity.SkillSubtopic;
 import com.evolvia.backend.taxonomy.entity.SkillTopic;
 import com.evolvia.backend.user.entity.User;
@@ -61,6 +62,10 @@ public class AssessmentAttempt {
     @JoinColumn(name = "target_subtopic_id")
     private SkillSubtopic targetSubtopic;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reassessment_plan_id")
+    private ReassessmentPlan reassessmentPlan;
+
     @Column(name = "requested_question_count")
     private Integer requestedQuestionCount;
 
@@ -105,6 +110,7 @@ public class AssessmentAttempt {
             case SKILL -> targetSkill != null ? targetSkill.getId() : null;
             case TOPIC -> targetTopic != null ? targetTopic.getId() : null;
             case SUBTOPIC -> targetSubtopic != null ? targetSubtopic.getId() : null;
+            case TARGETED_REASSESSMENT -> reassessmentPlan != null ? reassessmentPlan.getId() : null;
         };
     }
 }

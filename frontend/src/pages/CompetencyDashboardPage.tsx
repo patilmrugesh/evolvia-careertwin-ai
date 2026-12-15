@@ -21,11 +21,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { fetchCompetencyOverview, fetchSkillCompetency } from '@/services/api'
+import {
+  fetchCompetencyOverview,
+  fetchSkillCompetency,
+  fetchWeaknesses,
+} from '@/services/api'
 import {
   type CompetencyDetailResponse,
   type CompetencyOverviewResponse,
   type CompetencyTrend,
+  type WeaknessOverviewResponse,
 } from '@/types/api'
 import {
   formatCompetencyTrendLabel,
@@ -68,6 +73,7 @@ function TrendBadge({ trend }: { trend: CompetencyTrend }) {
  */
 export function CompetencyDashboardPage() {
   const [overview, setOverview] = useState<CompetencyOverviewResponse | null>(null)
+  const [diagnostics, setDiagnostics] = useState<WeaknessOverviewResponse | null>(null)
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null)
   const [skillDetail, setSkillDetail] = useState<CompetencyDetailResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -77,10 +83,11 @@ export function CompetencyDashboardPage() {
 
   useEffect(() => {
     let cancelled = false
-    fetchCompetencyOverview()
-      .then((data) => {
+    Promise.all([fetchCompetencyOverview(), fetchWeaknesses(null, 0, 10).catch(() => null)])
+      .then(([data, diag]) => {
         if (cancelled) return
         setOverview(data)
+        setDiagnostics(diag)
         setErrorMessage(null)
         if (data.skills.length > 0 && !selectedSkillId) {
           const firstMeasured = data.skills.find((s) => s.evidenceStatus !== 'UNKNOWN')
@@ -222,6 +229,83 @@ export function CompetencyDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* V1.4 Priority Weaknesses & Next Actions */}
+      {diagnostics && (
+        <Card className="border-primary/25">
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">
+                  Priority Weaknesses &amp; Recommended Next Actions
+                </CardTitle>
+                <CardDescription>
+                  Ranked by career relevance, longitudinal deficit, trend, prerequisite impact, and
+                  recurring mistakes ({diagnostics.demonstratedWeaknessCount} weak ·{' '}
+                  {diagnostics.insufficientEvidenceCount} insufficient evidence ·{' '}
+                  {diagnostics.unassessedCount} unassessed).
+                </CardDescription>
+              </div>
+              <Link to="/assessments?scopeType=TARGETED_REASSESSMENT">
+                <Button size="sm">
+                  <Play className="h-3.5 w-3.5" />
+                  Targeted Reassessment
+                </Button>
+              </Link>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {diagnostics.weaknesses.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No measured weaknesses detected yet. Complete baseline skill assessments or review
+                diagnostic evidence gaps below.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {diagnostics.weaknesses.slice(0, 5).map((w) => (
+                  <div
+                    key={`${w.granularity}-${w.conceptId}`}
+                    className="rounded-md border border-border p-3 space-y-1.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-foreground">{w.conceptName}</span>
+                        <Badge variant="outline">{w.granularity}</Badge>
+                        <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive">
+                          {w.diagnosticCategory.replaceAll('_', ' ')}
+                        </Badge>
+                        {w.decliningFlag && (
+                          <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive">
+                            Declining
+                          </Badge>
+                        )}
+                        {w.inconsistentFlag && <Badge variant="secondary">Inconsistent</Badge>}
+                      </div>
+                      <span className="text-muted-foreground">
+                        Priority index: {w.priorityScore.toFixed(1)} · Action:{' '}
+                        <strong className="text-foreground">
+                          {w.recommendedAction.replaceAll('_', ' ')}
+                        </strong>
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground">{w.explanation}</p>
+                    {w.blockingPrerequisiteName && (
+                      <p className="text-amber-700 dark:text-amber-300">
+                        Prerequisite check: {w.blockingPrerequisiteName}
+                      </p>
+                    )}
+                    {w.possibleMisconceptions.length > 0 && (
+                      <p className="text-amber-700 dark:text-amber-300">
+                        {w.possibleMisconceptions.join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Skill Grid */}
       <div className="space-y-3">

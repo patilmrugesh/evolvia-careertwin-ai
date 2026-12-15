@@ -72,7 +72,7 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
     const guards = attachErrorGuards(page)
     await registerLoginAndOnboard(page, studentAEmail, 'Acceptance Student A')
 
-    await expect(page.getByText('Evolvia – CareerTwin AI · V1.3')).toBeVisible()
+    await expect(page.getByText('Evolvia – CareerTwin AI · V1.4')).toBeVisible()
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard.png') })
 
     // Verify refresh token works across reload and explicit /api/v1/auth/refresh
@@ -172,12 +172,19 @@ test.describe.serial('Evolvia Release Acceptance Suite', () => {
     await expect(page.getByText(/Explanation/i).first()).toBeVisible()
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-assessment-results.png') })
 
-    // Verify Mastery Dashboard updated
+    // Verify Mastery Dashboard updated & Priority Weaknesses panel rendered
     await page.getByRole('link', { name: 'Mastery' }).click()
     await page.waitForFunction(() => window.location.pathname === '/competencies')
+    await expect(page.getByText('Priority Weaknesses & Recommended Next Actions')).toBeVisible()
     await expect(page.getByText('Recent Competency Explanations')).toBeVisible()
     await expect(page.getByText(/distinct question groups/i).first()).toBeVisible()
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-mastery-dashboard.png') })
+
+    // Verify Targeted Reassessment tab on Assessments
+    await page.getByRole('link', { name: 'Assessments', exact: true }).click()
+    await page.waitForFunction(() => window.location.pathname === '/assessments')
+    await page.getByRole('tab', { name: 'Targeted' }).click()
+    await expect(page.getByRole('button', { name: /Start Targeted Reassessment/i }).first()).toBeVisible()
 
     // Career Match & Skill-Gap Analysis
     await page.getByRole('link', { name: 'Career Match' }).click()

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0-local] - 2026-12-15 (branch: `release/v1.4.0`, pending release)
+### Implemented Locally (V1.4.0 – Targeted Reassessment, Weakness Detection & O(N log N) Backfill)
+- **Additive Flyway Migrations (`V16`–`V17`)**:
+  - `V16__weakness_detection_and_reassessment.sql`: Added `reassessment_plans`, `reassessment_plan_targets`, `assessment_attempts.reassessment_plan_id` (`ON DELETE RESTRICT`, `TARGETED_REASSESSMENT` scope XOR), and `AI_GENERATED_DRAFT` provenance support.
+  - `V17__question_bank_v14_expansion_drafts.sql`: Expanded the catalogue from `160` to **400** items by adding **240** `DRAFT` (`AI_GENERATED_DRAFT`, `active = false`) questions prioritizing the `6` uncovered and `72` single-question subtopics (`160 PUBLISHED + 240 DRAFT = 400` across `400` distinct groups; `0` subtopics with `< 3` groups).
+- **Diagnostic & Reassessment Engine (`com.evolvia.backend.diagnostic`)**:
+  - `WeaknessDetectionService` (`WEAKNESS_V1`): Mutually exclusive categories (`UNASSESSED`, `INSUFFICIENT_EVIDENCE`, `DEMONSTRATED_WEAKNESS`, `DECLINING_PERFORMANCE`, `INCONSISTENT_PERFORMANCE`, `MEETS_TARGET`, `STRONG_KNOWLEDGE`), `0.75` consistency threshold, parent-skill relevance inheritance, `>= 2`-group misconception evidence guardrail, and `QuestionInvalidation` exclusion.
+  - `ReassessmentService` (`REASSESSMENT_V1`): Overlapping target consolidation, `ConceptPrerequisite` topological ordering, `UNSEEN`/`LOW_EXPOSURE`/`SATURATED` exclusion, `READY`/`LIMITED_FRESH_QUESTIONS`/`BLOCKED_NO_FRESH_QUESTIONS` revalidation, pessimistic concurrency locks, and before/after proficiency recording.
+- **$O(N \log N)$ Historical Reconstruction (`MasteryEstimationEngine.computeAllWithCheckpoints`)**:
+  - Replaced $O(A^2 \log A)$ prefix-history recomputation with single-pass checkpoints + batched `saveAll`; `614/614` synthetic backfill completed in **`5.99 s`** under `512 MiB` (`362.21 MiB` cgroup peak, `OOMKilled=false`).
+- **Frontend (`V1.4`)**: Integrated Priority Weaknesses & Next Actions on `/competencies` and `Targeted` reassessment tab on `/assessments`; **92/92** backend, **20/20** frontend, **5/5** `./scripts/run-acceptance.sh` passing.
+
 ## [1.3.0] - 2026-12-07
 ### Released (V1.3.0 – Individual Mastery Tracking, Unified Assessment Experience & Automated Release Acceptance)
 - **Additive Flyway Migrations (`V13`–`V15`)**:

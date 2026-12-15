@@ -8,5 +8,6 @@ public enum AssessmentScopeType {
     ROLE,
     SKILL,
     TOPIC,
-    SUBTOPIC
+    SUBTOPIC,
+    TARGETED_REASSESSMENT
 }

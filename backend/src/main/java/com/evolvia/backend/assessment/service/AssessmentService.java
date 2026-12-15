@@ -22,6 +22,13 @@ import com.evolvia.backend.assessment.entity.Difficulty;
 import com.evolvia.backend.assessment.entity.Question;
 import com.evolvia.backend.assessment.entity.QuestionOption;
 import com.evolvia.backend.assessment.entity.QuestionReviewStatus;
+import com.evolvia.backend.competency.config.CompetencyProperties;
+import com.evolvia.backend.competency.entity.StudentCompetencyProfile;
+import com.evolvia.backend.competency.repository.StudentCompetencyProfileRepository;
+import com.evolvia.backend.diagnostic.entity.ReassessmentPlan;
+import com.evolvia.backend.diagnostic.entity.ReassessmentPlanTarget;
+import com.evolvia.backend.diagnostic.repository.ReassessmentPlanRepository;
+import com.evolvia.backend.diagnostic.repository.ReassessmentPlanTargetRepository;
 import com.evolvia.backend.assessment.entity.StudentSkillScore;
 import com.evolvia.backend.assessment.entity.StudentSubtopicScore;
 import com.evolvia.backend.assessment.entity.StudentTopicScore;
@@ -90,6 +97,10 @@ public class AssessmentService {
     private final GranularScoringService granularScoringService;
     private final AssessmentEvidenceProperties evidenceProperties;
     private final CompetencyEvidenceService competencyEvidenceService;
+    private final CompetencyProperties competencyProperties;
+    private final StudentCompetencyProfileRepository competencyProfileRepository;
+    private final ReassessmentPlanRepository reassessmentPlanRepository;
+    private final ReassessmentPlanTargetRepository reassessmentPlanTargetRepository;
 
     private record ResolvedScope(
             AssessmentScopeType scopeType,
@@ -106,6 +117,7 @@ public class AssessmentService {
                 case SKILL -> skill.getId();
                 case TOPIC -> topic.getId();
                 case SUBTOPIC -> subtopic.getId();
+                case TARGETED_REASSESSMENT -> null;
             };
         }
     }
@@ -140,11 +152,11 @@ public class AssessmentService {
                         : skillTopicRepository.findBySkillIdInAndActiveTrueOrderBySkillIdAscDisplayOrderAsc(skillIds).size();
             }
             case SKILL -> skillTopicRepository.findBySkillIdAndActiveTrueOrderByDisplayOrderAsc(resolved.skill().getId()).size();
-            case TOPIC, SUBTOPIC -> 1;
+            case TOPIC, SUBTOPIC, TARGETED_REASSESSMENT -> 1;
         };
 
         int minRecommended = switch (effectiveType) {
-            case COMPREHENSIVE, ROLE, SKILL -> evidenceProperties.getSkillMinQuestions();
+            case COMPREHENSIVE, ROLE, SKILL, TARGETED_REASSESSMENT -> evidenceProperties.getSkillMinQuestions();
             case TOPIC -> evidenceProperties.getTopicMinQuestions();
             case SUBTOPIC -> evidenceProperties.getSubtopicMinQuestions();
         };
@@ -162,6 +174,36 @@ public class AssessmentService {
                 minRecommended,
                 !candidates.isEmpty()
         );
+    }
+
+    @Transactional
+    public AssessmentAttemptResponse startTargetedAttempt(
+            User user,
+            ReassessmentPlan plan,
+            List<Question> questions,
+            int availableCount,
+            String coverageNotice) {
+        AssessmentAttempt attempt = attemptRepository.save(
+                AssessmentAttempt.builder()
+                        .user(user)
+                        .scopeType(AssessmentScopeType.TARGETED_REASSESSMENT)
+                        .reassessmentPlan(plan)
+                        .requestedQuestionCount(plan.getRequestedQuestionCount())
+                        .status(AttemptStatus.STARTED)
+                        .build()
+        );
+
+        List<AssessmentAnswer> initialAnswers = questions.stream()
+                .map(q -> AssessmentAnswer.builder()
+                        .id(new AssessmentAnswerId(attempt.getId(), q.getId()))
+                        .attempt(attempt)
+                        .question(q)
+                        .questionVersion(q.getVersion())
+                        .build())
+                .toList();
+        answerRepository.saveAll(initialAnswers);
+
+        return toAttemptResponse(attempt, questions, availableCount, coverageNotice);
     }
 
     @Transactional
@@ -269,6 +311,11 @@ public class AssessmentService {
         attemptRepository.save(attempt);
 
         competencyEvidenceService.processSubmittedAttempt(attempt);
+
+        if (attempt.getScopeType() == AssessmentScopeType.TARGETED_REASSESSMENT
+                && attempt.getReassessmentPlan() != null) {
+            recordTargetedPlanOutcome(userId, attempt.getReassessmentPlan().getId(), attempt.getSubmittedAt());
+        }
 
         return buildResultResponse(attempt, assignedAnswers, savedSkills, savedTopics, savedSubtopics);
     }
@@ -410,13 +457,15 @@ public class AssessmentService {
                         .orElseThrow(() -> new ResourceNotFoundException("SUBTOPIC_NOT_FOUND", "Subtopic not found"));
                 yield new ResolvedScope(AssessmentScopeType.SUBTOPIC, null, null, null, subtopic, subtopic.getName());
             }
+            case TARGETED_REASSESSMENT -> throw new IllegalArgumentException(
+                    "Start TARGETED_REASSESSMENT via POST /api/v1/reassessments/plans/{planId}/start");
             case COMPREHENSIVE -> throw new IllegalStateException("Unreachable");
         };
     }
 
     private List<Question> loadPublishedCandidates(ResolvedScope scope) {
         return switch (scope.scopeType()) {
-            case COMPREHENSIVE -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
+            case COMPREHENSIVE, TARGETED_REASSESSMENT -> questionRepository.findByActiveTrueAndReviewStatusOrderBySkillIdAscIdAsc(
                     QuestionReviewStatus.PUBLISHED);
             case ROLE -> {
                 List<UUID> skillIds = roleSkillRepository.findByIdRoleIdOrderByWeightDescSkillIdAsc(scope.role().getId())
@@ -514,7 +563,9 @@ public class AssessmentService {
                         q.getSkill().getName(),
                         q.getDifficulty(),
                         q.getPrompt(),
-                        List.copyOf(q.getOptions())
+                        q.getOptions().stream()
+                                .map(o -> new QuestionOption(o.id(), o.text()))
+                                .toList()
                 ))
                 .toList();
 
@@ -629,7 +680,30 @@ public class AssessmentService {
             case SKILL -> attempt.getTargetSkill() != null ? attempt.getTargetSkill().getName() : "Skill Assessment";
             case TOPIC -> attempt.getTargetTopic() != null ? attempt.getTargetTopic().getName() : "Topic Assessment";
             case SUBTOPIC -> attempt.getTargetSubtopic() != null ? attempt.getTargetSubtopic().getName() : "Subtopic Assessment";
+            case TARGETED_REASSESSMENT -> "Targeted Reassessment";
         };
+    }
+
+    private void recordTargetedPlanOutcome(UUID userId, UUID planId, Instant completedAt) {
+        ReassessmentPlan plan = reassessmentPlanRepository.findByIdAndUserIdForUpdate(planId, userId).orElse(null);
+        if (plan == null) {
+            return;
+        }
+        String version = competencyProperties.getAlgorithmVersion();
+        Map<String, StudentCompetencyProfile> byKey = new HashMap<>();
+        for (StudentCompetencyProfile p : competencyProfileRepository.findByUserIdAndAlgorithmVersionAndIsActiveTrue(userId, version)) {
+            byKey.put(p.getGranularity().name() + ":" + p.conceptId(), p);
+        }
+        List<ReassessmentPlanTarget> targets = reassessmentPlanTargetRepository.findByPlanIdOrderByTargetOrderAsc(planId);
+        for (ReassessmentPlanTarget t : targets) {
+            StudentCompetencyProfile p = byKey.get(t.getGranularity().name() + ":" + t.conceptId());
+            if (p != null) {
+                t.recordAfterOutcome(p.getProficiencyScore(), p.getEvidenceStatus());
+            }
+        }
+        reassessmentPlanTargetRepository.saveAll(targets);
+        plan.markCompleted(completedAt);
+        reassessmentPlanRepository.save(plan);
     }
 
     private BigDecimal percentage(int correct, int total) {

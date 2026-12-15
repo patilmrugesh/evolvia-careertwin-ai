@@ -52,3 +52,9 @@ V1__schema.sql and V2__catalogue.sql when their milestone starts. Seed three rol
   - Adds `idx_assessment_attempts_user_started_id` on `assessment_attempts (user_id, started_at, id)` for bounded chronological exposure reads.
 - `V15__competency_atomic_activation.sql`:
   - Adds partial unique indexes `uq_competency_profile_active_skill`, `uq_competency_profile_active_topic`, and `uq_competency_profile_active_subtopic` (`WHERE is_active = true`) to guarantee at most one active profile per `(user_id, concept)` across algorithm versions.
+
+## V1.4 Diagnostic & Targeted Reassessment Schema (`V16`–`V17`)
+- `V16__weakness_detection_and_reassessment.sql`:
+  - Adds `reassessment_plans` (`PROPOSED` | `STARTED` | `COMPLETED` | `EXPIRED`, `freshness_status`, `requested_question_count BETWEEN 1 AND 15`), `reassessment_plan_targets` (strict concept XOR + unique plan/order/concept indexes + `before_*` / `after_*` snapshots), links `assessment_attempts.reassessment_plan_id` (`ON DELETE RESTRICT` + unique partial index + `TARGETED_REASSESSMENT` scope XOR), and extends `questions.provenance` to allow `AI_GENERATED_DRAFT`.
+- `V17__question_bank_v14_expansion_drafts.sql`:
+  - Adds **240** `DRAFT` (`AI_GENERATED_DRAFT`, `active = false`) questions prioritizing the `6` uncovered and `72` single-question subtopics (`160 PUBLISHED + 240 DRAFT = 400` total across `400` distinct `question_group_id`s).

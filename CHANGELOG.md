@@ -1,7 +1,7 @@
 # Changelog
 
-## [1.4.0-local] - 2026-12-15 (branch: `release/v1.4.0`, pending release)
-### Implemented Locally (V1.4.0 – Targeted Reassessment, Weakness Detection & O(N log N) Backfill)
+## [1.4.0] - 2026-12-15
+### Released (V1.4.0 – Targeted Reassessment, Weakness Detection & O(N log N) Backfill)
 - **Additive Flyway Migrations (`V16`–`V17`)**:
   - `V16__weakness_detection_and_reassessment.sql`: Added `reassessment_plans`, `reassessment_plan_targets`, `assessment_attempts.reassessment_plan_id` (`ON DELETE RESTRICT`, `TARGETED_REASSESSMENT` scope XOR), and `AI_GENERATED_DRAFT` provenance support.
   - `V17__question_bank_v14_expansion_drafts.sql`: Expanded the catalogue from `160` to **400** items by adding **240** `DRAFT` (`AI_GENERATED_DRAFT`, `active = false`) questions prioritizing the `6` uncovered and `72` single-question subtopics (`160 PUBLISHED + 240 DRAFT = 400` across `400` distinct groups; `0` subtopics with `< 3` groups).
@@ -16,6 +16,7 @@
 - **Rollback Compatibility**:
   - Verified `evolvia-backend:v1.3-local` (`1.3.0`) against a `V17` DB with `TARGETED_REASSESSMENT` rows: `1.3.0` fails (`500`) on endpoints reading `AssessmentScopeType` (`competencies`, `recommendations`, `targeted_results`, `roadmap_gen`), while ordinary assessments succeed (`201`/`200`) and V1.4 recovers cleanly (`200`). Mitigation: `APP_REASSESSMENT_ENABLED=false` feature gate in V1.4 (verified `409` on plan creation/start) before any binary rollback.
 - **Frontend & Verification (`V1.4`)**: Integrated Priority Weaknesses & Next Actions on `/competencies`, `Targeted` reassessment tab on `/assessments`, `Targeted Reassessment Outcome` before/after card on `/results`, `Verify via Targeted Reassessment` CTA on `RoadmapItemCard`, and longitudinal context on `SkillDetailPage`; **93/93** backend, **22/22** frontend, `0` lint/audit issues, **6/6** `./scripts/run-acceptance.sh` passing (`12.9 s`).
+- **Production Verification (`v1.4.0`, CI [`49481030275`](https://github.com/patilmrugesh/evolvia-careertwin-ai/actions/runs/49481030275))**: Neon backup branch `v1-4-pre-release-backup` + local dump `evolvia-prod-pre-v14-20261215T063140Z.dump` (SHA-256 `OK`, isolated `V16`–`V17` restore `36` users, `25` attempts, `160` published + `240` draft questions, `751` active profiles); Render backend `1.4.0` `UP`; Cloudflare Pages `V1.4` live smoke passed (`409 REASSESSMENT_DISABLED` when gated, and full targeted reassessment `Before:`/`After:` outcome verified with `APP_REASSESSMENT_ENABLED=true`, `0` page errors, `0` HTTP `5xx`); emergency rollback artifact verified on `rollback/v1.3.1-compat` (`48ab961`).
 
 ## [1.3.0] - 2026-12-07
 ### Released (V1.3.0 – Individual Mastery Tracking, Unified Assessment Experience & Automated Release Acceptance)

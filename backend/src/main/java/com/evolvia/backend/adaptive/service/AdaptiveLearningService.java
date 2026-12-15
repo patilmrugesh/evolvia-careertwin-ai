@@ -543,6 +543,8 @@ public class AdaptiveLearningService {
                 recentSessions.stream()
                         .filter(ls -> ls.getLinkedReassessmentPlan() == null
                                 && ls.getStatus() == LearningSessionStatus.COMPLETED
+                                && ls.getCompletedAt() != null
+                                && (plan.getStartedAt() == null || !ls.getCompletedAt().isAfter(plan.getStartedAt()))
                                 && ls.getGranularity() == t.getGranularity()
                                 && ls.conceptId().equals(t.conceptId()))
                         .findFirst()

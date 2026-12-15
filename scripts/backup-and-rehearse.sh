@@ -2,13 +2,13 @@
 set -euo pipefail
 
 # Secure local production PostgreSQL 16 backup, checksum, isolated restore,
-# V16-V17 Flyway migration rehearsal, and data-integrity verification script.
+# V18 Flyway migration rehearsal, and data-integrity verification script.
 # Connection strings are prompted privately (no echo) and never stored in Git or disk.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_DIR="${HOME}/evolvia-backups"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-DUMP_FILE="evolvia-prod-pre-v14-${TIMESTAMP}.dump"
+DUMP_FILE="evolvia-prod-pre-v15-${TIMESTAMP}.dump"
 DUMP_PATH="${BACKUP_DIR}/${DUMP_FILE}"
 SHA_PATH="${DUMP_PATH}.sha256"
 
@@ -79,7 +79,7 @@ docker exec "$PG_NAME" psql -U evolvia_app -d evolvia -c \
   "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;" \
   -c "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM assessment_attempts) AS attempts, (SELECT count(*) FROM questions WHERE review_status='PUBLISHED') AS published_questions, (SELECT count(*) FROM skills) AS skills, (SELECT count(*) FROM skill_topics) AS topics, (SELECT count(*) FROM skill_subtopics) AS subtopics;"
 
-echo "[5/6] Rehearsing V16-V17 Flyway migration with ${IMAGE_TAG} (512 MiB)..."
+echo "[5/6] Rehearsing V18 Flyway migration with ${IMAGE_TAG} (512 MiB)..."
 if ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
   docker build -t "$IMAGE_TAG" "$ROOT_DIR/backend"
 fi
@@ -109,6 +109,6 @@ echo "[6/6] Verifying post-migration integrity & async backfill..."
 sleep 5
 docker exec "$PG_NAME" psql -U evolvia_app -d evolvia -c \
   "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;" \
-  -c "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM assessment_attempts) AS attempts, (SELECT count(*) FROM assessment_attempts WHERE status='SUBMITTED') AS submitted_attempts, (SELECT count(*) FROM questions WHERE review_status='PUBLISHED' AND active=true) AS published_questions, (SELECT count(*) FROM questions WHERE review_status='DRAFT' AND active=false) AS draft_questions, (SELECT count(*) FROM competency_processing_log) AS processed_logs, (SELECT count(*) FROM student_competency_profiles WHERE is_active=true) AS active_profiles;"
+  -c "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM assessment_attempts) AS attempts, (SELECT count(*) FROM assessment_attempts WHERE status='SUBMITTED') AS submitted_attempts, (SELECT count(*) FROM questions WHERE review_status='PUBLISHED' AND active=true) AS published_questions, (SELECT count(*) FROM questions WHERE review_status='DRAFT' AND active=false) AS draft_questions, (SELECT count(*) FROM learning_resources WHERE active=true) AS curated_resources, (SELECT count(*) FROM competency_processing_log) AS processed_logs, (SELECT count(*) FROM student_competency_profiles WHERE is_active=true) AS active_profiles, (SELECT count(*) FROM learning_sessions) AS learning_sessions;"
 
-echo "Backup & isolated V16-V17 migration rehearsal PASSED."
+echo "Backup & isolated V18 migration rehearsal PASSED."
